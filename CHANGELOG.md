@@ -5,6 +5,13 @@ All notable changes to BusinessBar will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.7] - 2026-12-09
+### Fixed
+- Notification badges show again: the monitor cached its Dock accessibility element at init, so a cache built before the permission grant or after a Dock restart failed every read forever while the app stayed trusted. It now re-resolves the Dock element when monitoring starts, retries the scan when a trusted process reads zero Dock items, and each poll probes the Dock children and self-heals the element, the app matches and the observer when the probe fails
+- The badges toggle no longer flips itself back off while the accessibility grant is pending, so granting permission auto-starts monitoring instead of leaving the feature stranded off
+### Changed
+- Coverage scenario runs no longer steal focus: onboarding, preferences, tutorial and companion windows order front without activating during a scenario run, matching the production activation behavior everywhere else
+
 ## [1.8.6] - 2026-11-28
 ### Added
 - The local MLX models list gained sorting and an installed-only filter: a Default / Name / Size sort reorders curated and custom entries as one list, and an Installed only toggle keeps just the models with weights on disk, showing an explicit empty state when nothing is installed
