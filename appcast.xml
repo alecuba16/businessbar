@@ -1,0 +1,373 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/">
+<channel>
+<title>BusinessBar</title>
+<link>https://alecuba16.github.io/businessbar/appcast.xml</link>
+<description>BusinessBar release feed</description>
+<language>en</language>
+<item>
+<title>BusinessBar 1.8.7</title>
+<description>BusinessBar 1.8.7</description>
+<pubDate>Wed, 09 Dec 2026 16:14:18 +0000</pubDate>
+<sparkle:version>33</sparkle:version>
+<sparkle:shortVersionString>1.8.7</sparkle:shortVersionString>
+<sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+<enclosure
+url="https://github.com/alecuba16/businessbar/releases/download/v1.8.7/BusinessBar-1.8.7.dmg"
+sparkle:edSignature="oxBlZniEYtIkTopPPlhfqbPtB8OQridWhA9xuXC/KxX1LJqqUdXUqjepv07iNGw05JnLPjNjWGIsAmWQlliyBg=="
+length="5221161"
+type="application/x-apple-diskimage"
+/>
+</item>
+<item>
+<title>BusinessBar 1.8.6</title>
+<description>BusinessBar 1.8.6</description>
+<pubDate>Wed, 09 Dec 2026 16:14:18 +0000</pubDate>
+<sparkle:version>32</sparkle:version>
+<sparkle:shortVersionString>1.8.6</sparkle:shortVersionString>
+<sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+<enclosure
+url="https://github.com/alecuba16/businessbar/releases/download/v1.8.6/BusinessBar-1.8.6.dmg"
+sparkle:edSignature="o9hKgsdvIjarExNO0uJmw4IgWgXklVp8ZB0gkQOv5ZxtiGrl0ePqhyp4z6FRsWpTgcjWr51t+jDhbOMYaa5aDw=="
+length="5221821"
+type="application/x-apple-diskimage"
+/>
+</item>
+<item>
+<title>BusinessBar 1.8.5</title>
+<description>BusinessBar 1.8.5</description>
+<pubDate>Wed, 09 Dec 2026 16:14:18 +0000</pubDate>
+<sparkle:version>31</sparkle:version>
+<sparkle:shortVersionString>1.8.5</sparkle:shortVersionString>
+<sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+<enclosure
+url="https://github.com/alecuba16/businessbar/releases/download/v1.8.5/BusinessBar-1.8.5.dmg"
+sparkle:edSignature="siFk+om4s2KN8nbP0HgCfWtEdRcQ/sO2MOuQ3cRWp0FTD6FNeqX0O2NIL5QF5H47P3giGXVJ8QXeMV4ItiAEAg=="
+length="5209953"
+type="application/x-apple-diskimage"
+/>
+</item>
+<item>
+<title>BusinessBar 1.8.4</title>
+<description>BusinessBar 1.8.4</description>
+<pubDate>Wed, 09 Dec 2026 16:14:18 +0000</pubDate>
+<sparkle:version>30</sparkle:version>
+<sparkle:shortVersionString>1.8.4</sparkle:shortVersionString>
+<sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+<enclosure
+url="https://github.com/alecuba16/businessbar/releases/download/v1.8.4/BusinessBar-1.8.4.dmg"
+sparkle:edSignature="ZiLSLrzERT8MbNCS/yYvZFDNQObDxQuk/JkMC24775JsU1Fe5+JiIiYxmSmjpKyS0P++6PlKPy1nk2S5nhAxCg=="
+length="5191189"
+type="application/x-apple-diskimage"
+/>
+</item>
+<item>
+<title>BusinessBar 1.8.3</title>
+<description>BusinessBar 1.8.3</description>
+<pubDate>Wed, 09 Dec 2026 16:14:18 +0000</pubDate>
+<sparkle:version>29</sparkle:version>
+<sparkle:shortVersionString>1.8.3</sparkle:shortVersionString>
+<sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+<enclosure
+url="https://github.com/alecuba16/businessbar/releases/download/v1.8.3/BusinessBar-1.8.3.dmg"
+sparkle:edSignature="xuKnL/o5MGlqRv7Cbcr4clFPFb+Q+hmudYoeODFr2Wlgmgj15rjWHuNY8U0V4MGmZ9XTceEo2ybJ/HR8IrqMDA=="
+length="5184200"
+type="application/x-apple-diskimage"
+/>
+</item>
+<item>
+<title>BusinessBar 1.8.2</title>
+<description>BusinessBar 1.8.2</description>
+<pubDate>Wed, 09 Dec 2026 16:14:18 +0000</pubDate>
+<sparkle:version>28</sparkle:version>
+<sparkle:shortVersionString>1.8.2</sparkle:shortVersionString>
+<sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+<enclosure
+url="https://github.com/alecuba16/businessbar/releases/download/v1.8.2/BusinessBar-1.8.2.dmg"
+sparkle:edSignature="AFe7xZQtQjQ3XYdKZetVK3yBzkTboiMAPYjyO81FgF2dyC5StPYqkhD8mKiB3eswFG0PKiS3jSqHnyHG5j5qDg=="
+length="5171442"
+type="application/x-apple-diskimage"
+/>
+</item>
+<item>
+<title>BusinessBar 1.8.1</title>
+<description>BusinessBar 1.8.1</description>
+<pubDate>Wed, 09 Dec 2026 16:14:18 +0000</pubDate>
+<sparkle:version>27</sparkle:version>
+<sparkle:shortVersionString>1.8.1</sparkle:shortVersionString>
+<sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+<enclosure
+url="https://github.com/alecuba16/businessbar/releases/download/v1.8.1/BusinessBar-1.8.1.dmg"
+sparkle:edSignature="ZHe23DM9t3xWSo9D2AeNFHG7/ObJEGDLTK/X6KsfTqcgjYe4FIZxmgeqBocgtLR67NuaXaL6Hma15Gb0YfdABw=="
+length="5163274"
+type="application/x-apple-diskimage"
+/>
+</item>
+<item>
+<title>BusinessBar 1.8.0</title>
+<description>BusinessBar 1.8.0</description>
+<pubDate>Wed, 09 Dec 2026 16:14:18 +0000</pubDate>
+<sparkle:version>26</sparkle:version>
+<sparkle:shortVersionString>1.8.0</sparkle:shortVersionString>
+<sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+<enclosure
+url="https://github.com/alecuba16/businessbar/releases/download/v1.8.0/BusinessBar-1.8.0.dmg"
+sparkle:edSignature="BH7GLtx49UHbv4LLsiyBDoYvKBNGJLOS/y/ZZksEQSRc4lAFdXfR68mS87fyQZFwsyN8S5LyUr5aamsYvBIBAA=="
+length="5161192"
+type="application/x-apple-diskimage"
+/>
+</item>
+<item>
+<title>BusinessBar 1.7.0</title>
+<description>BusinessBar 1.7.0</description>
+<pubDate>Wed, 09 Dec 2026 16:14:18 +0000</pubDate>
+<sparkle:version>25</sparkle:version>
+<sparkle:shortVersionString>1.7.0</sparkle:shortVersionString>
+<sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+<enclosure
+url="https://github.com/alecuba16/businessbar/releases/download/v1.7.0/BusinessBar-1.7.0.dmg"
+sparkle:edSignature="9J8VkmJfnQZWfP6BZlvNI+FPvtrcwToiSgzdOrAJkGg6KqEBCmMtcm9jakuR3tcacNukPjrY5/1as2SxUQb9DQ=="
+length="5158444"
+type="application/x-apple-diskimage"
+/>
+</item>
+<item>
+<title>BusinessBar 1.6.7</title>
+<description>BusinessBar 1.6.7</description>
+<pubDate>Wed, 09 Dec 2026 16:14:18 +0000</pubDate>
+<sparkle:version>24</sparkle:version>
+<sparkle:shortVersionString>1.6.7</sparkle:shortVersionString>
+<sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+<enclosure
+url="https://github.com/alecuba16/businessbar/releases/download/v1.6.7/BusinessBar-1.6.7.dmg"
+sparkle:edSignature="Im8bYa8pS+RbLKB+7LU2QRg+wjy6wucOwt0WRfb7df3C3SFTVkQR8xU4nEnqUrQ+ynBPxIqiFIYUHEiA2RzBDA=="
+length="5123942"
+type="application/x-apple-diskimage"
+/>
+</item>
+<item>
+<title>BusinessBar 1.6.6</title>
+<description>BusinessBar 1.6.6</description>
+<pubDate>Wed, 09 Dec 2026 16:14:18 +0000</pubDate>
+<sparkle:version>23</sparkle:version>
+<sparkle:shortVersionString>1.6.6</sparkle:shortVersionString>
+<sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+<enclosure
+url="https://github.com/alecuba16/businessbar/releases/download/v1.6.6/BusinessBar-1.6.6.dmg"
+sparkle:edSignature="3PvBBFCP2FF8AeUfpRVLg2QU15FKEUNfaqKtn4lK47Y7EufKfMzNtwBM1Jgl+38hoPUB+I1Qx2rurL03Hlc/DA=="
+length="5072528"
+type="application/x-apple-diskimage"
+/>
+</item>
+<item>
+<title>BusinessBar 1.6.5</title>
+<description>BusinessBar 1.6.5</description>
+<pubDate>Wed, 09 Dec 2026 16:14:18 +0000</pubDate>
+<sparkle:version>22</sparkle:version>
+<sparkle:shortVersionString>1.6.5</sparkle:shortVersionString>
+<sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+<enclosure
+url="https://github.com/alecuba16/businessbar/releases/download/v1.6.5/BusinessBar-1.6.5.dmg"
+sparkle:edSignature="3WNvCAP2XMvOJwAyrKiPbN/7Soh5dP0mPDl8xClzi0oiuzDxj5P2xzpaf4FqMcV37+o2T9qKs04QekyLcSn7Bw=="
+length="5072146"
+type="application/x-apple-diskimage"
+/>
+</item>
+<item>
+<title>BusinessBar 1.6.4</title>
+<description>BusinessBar 1.6.4</description>
+<pubDate>Wed, 09 Dec 2026 16:14:18 +0000</pubDate>
+<sparkle:version>21</sparkle:version>
+<sparkle:shortVersionString>1.6.4</sparkle:shortVersionString>
+<sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+<enclosure
+url="https://github.com/alecuba16/businessbar/releases/download/v1.6.4/BusinessBar-1.6.4.dmg"
+sparkle:edSignature="zzgksHegMeArI6jjbkkZiTMypWuaBacPu7Ry6DOnXqc7Cw8bgr5SnuHWj6aL5pfooDCHAVRBHnvG7c/QWzJKCA=="
+length="5065906"
+type="application/x-apple-diskimage"
+/>
+</item>
+<item>
+<title>BusinessBar 1.6.3</title>
+<description>BusinessBar 1.6.3</description>
+<pubDate>Wed, 09 Dec 2026 16:14:18 +0000</pubDate>
+<sparkle:version>20</sparkle:version>
+<sparkle:shortVersionString>1.6.3</sparkle:shortVersionString>
+<sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+<enclosure
+url="https://github.com/alecuba16/businessbar/releases/download/v1.6.3/BusinessBar-1.6.3.dmg"
+sparkle:edSignature="mOJ1lOhFyyQmw3YpOEXOYwZm0gexBNsqFs003QeJG2D/WEoHtIWa7fgcOPrW5ahhLkOCg+/7J+awMMvxnOwdAQ=="
+length="5051490"
+type="application/x-apple-diskimage"
+/>
+</item>
+<item>
+<title>BusinessBar 1.6.2</title>
+<description>BusinessBar 1.6.2</description>
+<pubDate>Wed, 09 Dec 2026 16:14:18 +0000</pubDate>
+<sparkle:version>19</sparkle:version>
+<sparkle:shortVersionString>1.6.2</sparkle:shortVersionString>
+<sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+<enclosure
+url="https://github.com/alecuba16/businessbar/releases/download/v1.6.2/BusinessBar-1.6.2.dmg"
+sparkle:edSignature="GluBrLHg3g5qzdZ+BQKjlAVp8T7b+1lJvm7Ddh7ShnsHLpmzOC3u6BHsfYnq/u2nhfTyod6QGn94LWfn8PjWBw=="
+length="5051089"
+type="application/x-apple-diskimage"
+/>
+</item>
+<item>
+<title>BusinessBar 1.6.1</title>
+<description>BusinessBar 1.6.1</description>
+<pubDate>Wed, 09 Dec 2026 16:14:18 +0000</pubDate>
+<sparkle:version>16</sparkle:version>
+<sparkle:shortVersionString>1.6.1</sparkle:shortVersionString>
+<sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+<enclosure
+url="https://github.com/alecuba16/businessbar/releases/download/v1.6.1/BusinessBar-1.6.1.dmg"
+sparkle:edSignature="kfNG8Qtjnk42VlBcWS0KD1gTEj7HWYnsShqZmRwGf80/t1eX9+3pLV9LSdJ8Tn6X/YQmZDTHkn85MYYsFl5KBA=="
+length="5050597"
+type="application/x-apple-diskimage"
+/>
+</item>
+<item>
+<title>BusinessBar 1.6.0</title>
+<description>BusinessBar 1.6.0</description>
+<pubDate>Wed, 09 Dec 2026 16:14:18 +0000</pubDate>
+<sparkle:version>15</sparkle:version>
+<sparkle:shortVersionString>1.6.0</sparkle:shortVersionString>
+<sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+<enclosure
+url="https://github.com/alecuba16/businessbar/releases/download/v1.6.0/BusinessBar-1.6.0.dmg"
+sparkle:edSignature="CJsgGe615se3uyWkHF2Plb3NclVWskEweuUTuuBiOu5EdDNaHUMHeHaZMOMYd8S0IIQDvM6cxT7lcqzC+5O6Bw=="
+length="5046085"
+type="application/x-apple-diskimage"
+/>
+</item>
+<item>
+<title>BusinessBar 1.5.0</title>
+<description>BusinessBar 1.5.0</description>
+<pubDate>Wed, 09 Dec 2026 16:14:18 +0000</pubDate>
+<sparkle:version>14</sparkle:version>
+<sparkle:shortVersionString>1.5.0</sparkle:shortVersionString>
+<sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+<enclosure
+url="https://github.com/alecuba16/businessbar/releases/download/v1.5.0/BusinessBar-1.5.0.dmg"
+sparkle:edSignature="T0c8K1qNxFFeD+iWlLZUO84zVGrhKOuNZvhJpkTGb257soj0mKzimRyATPnsjLXo+M+1RdZhA3kkaJekZ8CjAg=="
+length="4903720"
+type="application/x-apple-diskimage"
+/>
+</item>
+<item>
+<title>BusinessBar 1.4.0</title>
+<description>BusinessBar 1.4.0</description>
+<pubDate>Wed, 09 Dec 2026 16:14:18 +0000</pubDate>
+<sparkle:version>13</sparkle:version>
+<sparkle:shortVersionString>1.4.0</sparkle:shortVersionString>
+<sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+<enclosure
+url="https://github.com/alecuba16/businessbar/releases/download/v1.4.0/BusinessBar-1.4.0.dmg"
+sparkle:edSignature="qcUJ6VliAnisQe+Jt+ytiSxDNZ3l0tGF+ilnMXEx6500yPP7dlK6E0z3qqhBfuVyQhXUi4wg/ba0il9xjOnzCw=="
+length="4889455"
+type="application/x-apple-diskimage"
+/>
+</item>
+<item>
+<title>BusinessBar 1.3.2</title>
+<description>BusinessBar 1.3.2</description>
+<pubDate>Wed, 09 Dec 2026 16:14:18 +0000</pubDate>
+<sparkle:version>12</sparkle:version>
+<sparkle:shortVersionString>1.3.2</sparkle:shortVersionString>
+<sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+<enclosure
+url="https://github.com/alecuba16/businessbar/releases/download/v1.3.2/BusinessBar-1.3.2.dmg"
+sparkle:edSignature="nGrkGZmnac19+CTTyZL6R5hMdslJk071bCTGIC7QQfSjXmsH2JDED9fnYi4U2szba16pCLQu66y9ktngJ9cABg=="
+length="4761581"
+type="application/x-apple-diskimage"
+/>
+</item>
+<item>
+<title>BusinessBar 1.3.1</title>
+<description>BusinessBar 1.3.1</description>
+<pubDate>Wed, 09 Dec 2026 16:14:18 +0000</pubDate>
+<sparkle:version>11</sparkle:version>
+<sparkle:shortVersionString>1.3.1</sparkle:shortVersionString>
+<sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+<enclosure
+url="https://github.com/alecuba16/businessbar/releases/download/v1.3.1/BusinessBar-1.3.1.dmg"
+sparkle:edSignature="xaB1v4KbJ0FsrADGZcLDg5sSkfkNMrxIU0mau4qAb3V4SH5JWD/+HQmEDmezOtxPKMRcQnQFUqJrA7UsbaYeBg=="
+length="4730983"
+type="application/x-apple-diskimage"
+/>
+</item>
+<item>
+<title>BusinessBar 1.2.6</title>
+<description>BusinessBar 1.2.6</description>
+<pubDate>Wed, 09 Dec 2026 16:14:18 +0000</pubDate>
+<sparkle:version>10</sparkle:version>
+<sparkle:shortVersionString>1.2.6</sparkle:shortVersionString>
+<sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+<enclosure
+url="https://github.com/alecuba16/businessbar/releases/download/v1.2.6/BusinessBar-1.2.6.dmg"
+sparkle:edSignature="+OSP2vml1SLfBOuhdovsssbnYxmp42JqMT1a9aWv9DRtASMek8+ItOaZjQzYR0w9Xu/jHwraRM9BNFPzMVCQBw=="
+length="3049528"
+type="application/x-apple-diskimage"
+/>
+</item>
+<item>
+<title>BusinessBar 1.2.5</title>
+<description>BusinessBar 1.2.5</description>
+<pubDate>Wed, 09 Dec 2026 16:14:18 +0000</pubDate>
+<sparkle:version>9</sparkle:version>
+<sparkle:shortVersionString>1.2.5</sparkle:shortVersionString>
+<sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+<enclosure
+url="https://github.com/alecuba16/businessbar/releases/download/v1.2.5/BusinessBar-1.2.5.dmg"
+sparkle:edSignature="PWZlSvZPGXybCx/7gz15Kl6NYBrBSD2J9kFMVjuHbo4SyY+h42FlwebKZgqh0cxd+52t+FjKMruPtkLJ03YgAw=="
+length="3048572"
+type="application/x-apple-diskimage"
+/>
+</item>
+<item>
+<title>BusinessBar 1.2.4</title>
+<description>BusinessBar 1.2.4</description>
+<pubDate>Wed, 09 Dec 2026 16:14:18 +0000</pubDate>
+<sparkle:version>8</sparkle:version>
+<sparkle:shortVersionString>1.2.4</sparkle:shortVersionString>
+<sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+<enclosure
+url="https://github.com/alecuba16/businessbar/releases/download/v1.2.4/BusinessBar-1.2.4.dmg"
+sparkle:edSignature="v2pMZJGntY8/rlup4XZQUqEKKGOJE+AmZrxW/jlvzf8w0oVjeHmHe/wI37YGVlRL4kD+z1/+5asLJXS8AtRXDA=="
+length="3038415"
+type="application/x-apple-diskimage"
+/>
+</item>
+<item>
+<title>BusinessBar 1.2.3</title>
+<description>BusinessBar 1.2.3</description>
+<pubDate>Wed, 09 Dec 2026 16:14:18 +0000</pubDate>
+<sparkle:version>7</sparkle:version>
+<sparkle:shortVersionString>1.2.3</sparkle:shortVersionString>
+<sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+<enclosure
+url="https://github.com/alecuba16/businessbar/releases/download/v1.2.3/BusinessBar-1.2.3.dmg"
+sparkle:edSignature="fmoJTau9ujnjbui6+Zfi79MBVullptawefF7j1XlMZyxQfGFN6+RO1M82eiRT3Gsc5AW3P7jKdhfJWwb2QnvBg=="
+length="3038225"
+type="application/x-apple-diskimage"
+/>
+</item>
+<item>
+<title>BusinessBar 1.2.2</title>
+<description>BusinessBar 1.2.2</description>
+<pubDate>Wed, 09 Dec 2026 16:14:18 +0000</pubDate>
+<sparkle:version>6</sparkle:version>
+<sparkle:shortVersionString>1.2.2</sparkle:shortVersionString>
+<sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+<enclosure
+url="https://github.com/alecuba16/businessbar/releases/download/v1.2.2/BusinessBar-1.2.2.dmg"
+sparkle:edSignature="ndjyovtluoqcYxGUdKk+rJ6mz6PpKtF+WJs6BHmgMVMDEKqyiyZtjDThlx0ql28aB21kXzQ8v703faIO6IffAA=="
+length="4480558"
+type="application/x-apple-diskimage"
+/>
+</item>
+</channel>
+</rss>
