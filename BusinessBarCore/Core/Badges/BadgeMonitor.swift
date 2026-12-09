@@ -39,10 +39,11 @@ final class BadgeMonitor: BadgeMonitoring {
     private let schedule: (TimeInterval, @escaping () -> Void) -> Timer
     private let observe: ((pid_t, AXUIElement, @escaping () -> Void) -> (() -> Void))?
     private var cancelObserver: (() -> Void)?
+    private let resolveDock: () -> (pid_t, AXUIElement?)
 
     init(defaults: UserDefaults = .standard,
          trust: @escaping () -> Bool = { AXIsProcessTrusted() },
-         dock: () -> (pid_t, AXUIElement?) = {
+         dock: @escaping () -> (pid_t, AXUIElement?) = {
              guard let app = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == "com.apple.dock" }) else { return (0, nil) }
              return (app.processIdentifier, AXUIElementCreateApplication(app.processIdentifier))
          },
@@ -60,6 +61,7 @@ final class BadgeMonitor: BadgeMonitoring {
         self.attribute = attribute
         self.schedule = schedule
         self.observe = observe
+        self.resolveDock = dock
         (dockPID, dockElement) = dock()
     }
 
@@ -74,6 +76,9 @@ final class BadgeMonitor: BadgeMonitoring {
             Self.logger.warning("startMonitoring — blocked: accessibility permission not granted")
             return
         }
+        // The cached element predates the AX grant in this process or points
+        // at a restarted Dock; a fresh resolve keeps later reads valid.
+        resolveDockElement()
         Self.logger.info("startMonitoring — \(apps.count) app(s): \(apps.map { $0.bundleIdentifier })")
         updateAppElements(for: apps)
         startPollTimer()
@@ -91,17 +96,30 @@ final class BadgeMonitor: BadgeMonitoring {
     func updateAppElements(for apps: [MonitoredApp]) {
         appElements.removeAll()
         let allItems = allDockItemElements()
-        for element in allItems {
-            if let bundleID = getBundleIdentifier(from: element),
-               apps.contains(where: { $0.bundleIdentifier == bundleID }) {
-                appElements[bundleID] = element
-            }
+        if allItems.isEmpty, checkAccessibilityPermission() {
+            // Reads can fail on a stale element while the process is still
+            // trusted; retry once against a fresh Dock element.
+            resolveDockElement()
+            appElements = matchElements(allDockItemElements(), apps: apps)
+        } else {
+            appElements = matchElements(allItems, apps: apps)
         }
         let missed = apps.filter { self.appElements[$0.bundleIdentifier] == nil }.map { $0.bundleIdentifier }
         Self.logger.debug("updateAppElements — \(allItems.count) Dock item(s) scanned, \(self.appElements.count)/\(apps.count) app(s) matched: \(Array(self.appElements.keys))")
         if !missed.isEmpty {
             Self.logger.warning("updateAppElements — not found in Dock: \(missed)")
         }
+    }
+
+    private func matchElements(_ items: [AXUIElement], apps: [MonitoredApp]) -> [String: AXUIElement] {
+        var matched: [String: AXUIElement] = [:]
+        for element in items {
+            if let bundleID = getBundleIdentifier(from: element),
+               apps.contains(where: { $0.bundleIdentifier == bundleID }) {
+                matched[bundleID] = element
+            }
+        }
+        return matched
     }
 
     /// Returns every AXUIElement in the Dock that represents an individual app icon.
@@ -140,6 +158,16 @@ final class BadgeMonitor: BadgeMonitoring {
 
     // MARK: - Dock element setup
 
+    /// Re-resolves the Dock element. An element cached before the AX grant,
+    /// or one whose Dock quit, fails every read forever regardless of trust.
+    private func resolveDockElement() {
+        let (pid, element) = resolveDock()
+        dockPID = pid
+        dockElement = element
+        if pid == 0 {
+            Self.logger.warning("resolveDockElement — Dock not found among running applications")
+        }
+    }
 
     func restartPollTimer() {
         guard pollTimer != nil else { return }
@@ -167,6 +195,7 @@ final class BadgeMonitor: BadgeMonitoring {
     }
 
     func pollBadges() {
+        healStaleDockElement()
         for (bundleID, element) in appElements {
             let badge = getBadgeValue(from: element)
             // Flatten BadgeValue?? to BadgeValue?: a missing entry must read
@@ -178,6 +207,20 @@ final class BadgeMonitor: BadgeMonitoring {
             lastLoggedBadges[bundleID] = badge
             onBadgeUpdate?(bundleID, badge)
         }
+    }
+
+    /// A dead Dock element reads as nil for every attribute, looking like a
+    /// badge-less app. Probing the Dock's own children tells them apart: a
+    /// failed probe means re-resolve before reporting spurious clears.
+    private func healStaleDockElement() {
+        guard !appElements.isEmpty, checkAccessibilityPermission(), let dockElement else { return }
+        guard attribute(dockElement, kAXChildrenAttribute) == nil else { return }
+        Self.logger.warning("poll — Dock element unreadable while trusted; re-resolving")
+        resolveDockElement()
+        refreshDockChildren()
+        // The observer watches the resolved pid's element; a Dock restart
+        // changed the pid, so re-arm or launch/quit detection stays dead.
+        setupAXObserver()
     }
 
     // MARK: - AXObserver (app launch / quit detection)

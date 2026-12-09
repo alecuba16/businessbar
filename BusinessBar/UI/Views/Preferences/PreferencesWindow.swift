@@ -49,9 +49,13 @@ final class PreferencesWindowController: NSWindowController {
             AppLogger.fatal("PreferencesWindowController.show() — window is nil", category: "Preferences")
             return
         }
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
-        AppLogger.info("Preferences window shown and activated", category: "Preferences")
+        guard TestRuntime.isCoverageScenarioRun else {
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            AppLogger.info("Preferences window shown and activated", category: "Preferences")
+            return
+        }
+        TestRuntime.orderFrontWithoutActivating(window)
     }
 }
 

@@ -38,8 +38,12 @@ final class TutorialWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func show() {
-        window?.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        guard TestRuntime.isCoverageScenarioRun else {
+            window?.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
+        TestRuntime.orderFrontWithoutActivating(window)
     }
 }
 
