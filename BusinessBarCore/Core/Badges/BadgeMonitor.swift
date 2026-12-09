@@ -158,10 +158,8 @@ final class BadgeMonitor: BadgeMonitoring {
 
     // MARK: - Dock element setup
 
-    /// Re-resolves the Dock application element. Called when monitoring
-    /// starts and whenever reads fail: an element cached before the AX
-    /// grant, or one whose Dock quit, keeps failing forever no matter how
-    /// trusted the process is.
+    /// Re-resolves the Dock element. An element cached before the AX grant,
+    /// or one whose Dock quit, fails every read forever regardless of trust.
     private func resolveDockElement() {
         let (pid, element) = resolveDock()
         dockPID = pid
@@ -211,12 +209,9 @@ final class BadgeMonitor: BadgeMonitoring {
         }
     }
 
-    /// A dead Dock element (Dock restart, or the element predating the AX
-    /// grant) reads as nil for every attribute, which pollBadges cannot
-    /// tell apart from a badge-less app. Probing the Dock's own children
-    /// separates the two: a failed probe means the element itself is
-    /// unreadable, so re-resolve, re-match and re-arm the observer before
-    /// this poll reports spurious clears.
+    /// A dead Dock element reads as nil for every attribute, looking like a
+    /// badge-less app. Probing the Dock's own children tells them apart: a
+    /// failed probe means re-resolve before reporting spurious clears.
     private func healStaleDockElement() {
         guard !appElements.isEmpty, checkAccessibilityPermission(), let dockElement else { return }
         guard attribute(dockElement, kAXChildrenAttribute) == nil else { return }

@@ -955,8 +955,7 @@ enum AppViewScenarios {
 
         // Feature toggle without permission: enabling the badge feature on
         // an untrusted manager keeps the toggle on and routes to the request
-        // + settings boundaries; BadgeManager polls trust and auto-starts
-        // monitoring once the grant lands.
+        // + settings boundaries; BadgeManager auto-starts once granted.
         let toggleHost = Hosted(BadgesTab(badgeManager: denied).defaultAppStorage(deniedDefaults), size: NSSize(width: 800, height: 1100))
         defer { toggleHost.close() }
         await settle()
