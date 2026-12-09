@@ -30,6 +30,7 @@ final class CompanionPanelController: NSObject, NSWindowDelegate {
 
         static var live: Effects {
             Effects(show: { $0.makeKeyAndOrderFront(nil) }, activate: {
+                guard !TestRuntime.isCoverageScenarioRun else { return }
                 NSApp.activate(ignoringOtherApps: true)
             }, shutdownAgent: {
                 Task { await CompanionConfigService.shutdownACP() }

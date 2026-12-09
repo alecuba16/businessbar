@@ -954,8 +954,9 @@ enum AppViewScenarios {
         )
 
         // Feature toggle without permission: enabling the badge feature on
-        // an untrusted manager flips the flag back off and routes straight
-        // to the request + settings boundaries (BadgesTab lines 47-50).
+        // an untrusted manager keeps the toggle on and routes to the request
+        // + settings boundaries; BadgeManager polls trust and auto-starts
+        // monitoring once the grant lands.
         let toggleHost = Hosted(BadgesTab(badgeManager: denied).defaultAppStorage(deniedDefaults), size: NSSize(width: 800, height: 1100))
         defer { toggleHost.close() }
         await settle()
@@ -964,10 +965,7 @@ enum AppViewScenarios {
         await settle()
         deniedDefaults.set(true, forKey: Constants.Defaults.featureBadges)
         await settle()
-        for _ in 0..<200 where deniedDefaults.bool(forKey: Constants.Defaults.featureBadges) {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-        try context.expect(!deniedDefaults.bool(forKey: Constants.Defaults.featureBadges), "Unpermitted feature toggle flips itself back off")
+        try context.expect(deniedDefaults.bool(forKey: Constants.Defaults.featureBadges), "Unpermitted feature toggle stays on while permission is pending")
         try context.equal(requests, 1, "Feature toggle on untrusted manager requests permission")
         try context.equal(settingsOpens, 1, "Feature toggle on untrusted manager opens settings")
         deniedDefaults.set(false, forKey: Constants.Defaults.featureBadges)

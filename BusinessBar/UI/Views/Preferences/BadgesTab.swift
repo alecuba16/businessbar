@@ -44,8 +44,10 @@ struct BadgesTab: View {
                 Toggle("Enable badge monitoring", isOn: $featureBadgesEnabled)
                     .onChange(of: featureBadgesEnabled) { _, enabled in
                         if enabled && !badgeManager.isAccessibilityGranted {
+                            // Leave the toggle on: BadgeManager polls trust and
+                            // auto-starts on grant, so flipping it off here would
+                            // strand the feature disabled after the grant.
                             AppLogger.warning("Badge feature enabled without accessibility permission — prompting user", category: "Permissions")
-                            featureBadgesEnabled = false
                             badgeManager.requestAccessibilityPermission()
                             badgeManager.openAccessibilitySettings()
                         } else {
