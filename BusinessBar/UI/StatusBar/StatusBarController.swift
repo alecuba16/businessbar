@@ -28,6 +28,12 @@ private final class LiveStatusItemBacking: StatusItemBacking {
 }
 
 @MainActor
+private final class BadgeToastPanel: NSPanel {
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+}
+
+@MainActor
 final class StatusBarController: NSObject {
     @MainActor
     struct Effects {
@@ -56,8 +62,10 @@ final class StatusBarController: NSObject {
         var makeClient: (UUID?) -> LLMClient? = { CompanionConfigService.makeClient(forModelID: $0) }
         var rewrite: (PromptTemplate, LLMClient) -> Void = { RewriteCoordinator.shared.startRewrite(template: $0, client: $1) }
         var toast: (String, String, TimeInterval) -> Void = { ToastCenter.shared.show($0, icon: $1, duration: $2) }
-        var showPopover: (NSPopover, NSButton) -> Void = { $0.show(relativeTo: $1.bounds, of: $1, preferredEdge: .minY) }
-        var closePopover: (NSPopover) -> Void = { $0.close() }
+        var showToastPanel: (NSPanel, NSButton) -> Void = { panel, button in
+            StatusBarController.positionToastPanel(panel, anchoredTo: button)
+        }
+        var closeToastPanel: (NSPanel) -> Void = { $0.orderOut(nil) }
         var scheduleDismiss: (DispatchWorkItem) -> Void = { DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: $0) }
         var answerInvites: () -> Void = { RSVPPanelController.shared.present() }
         var quit: () -> Void = { NSApp.terminate(nil) }
@@ -73,8 +81,8 @@ final class StatusBarController: NSObject {
     /// Last-seen badge per app, as the persisted count form. nil = never seen
     /// (no toast on first read).
     private var previousBadgeCounts: [String: Int] = [:]
-    /// The currently visible toast popover, if any.
-    private var activeToastPopover: NSPopover?
+    /// The currently visible badge toast panel, if any.
+    private var activeToastPanel: NSPanel?
     /// Pending auto-dismiss work item so it can be cancelled on new toasts.
     private var toastDismissTask: DispatchWorkItem?
 
@@ -767,41 +775,58 @@ final class StatusBarController: NSObject {
         // Cancel any pending dismiss and close the current toast.
         toastDismissTask?.cancel()
         toastDismissTask = nil
-        if let activeToastPopover { effects.closePopover(activeToastPopover) }
-        activeToastPopover = nil
+        if let activeToastPanel { effects.closeToastPanel(activeToastPanel) }
+        activeToastPanel = nil
 
         // Build the SwiftUI content and compute its ideal size.
         let hostingController = NSHostingController(rootView: ToastView(icon: app.icon, badge: badge))
         let contentSize = hostingController.sizeThatFits(in: NSSize(width: 300, height: 60))
 
-        let popover = NSPopover()
-        popover.behavior = .transient
-        // Hide the directional arrow — the toast floats clean below the icon.
-        popover.setValue(true, forKeyPath: "shouldHideAnchor")
-        popover.contentSize = contentSize
-        popover.contentViewController = hostingController
+        let panel = BadgeToastPanel(
+            contentRect: NSRect(origin: .zero, size: contentSize),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        panel.isFloatingPanel = true
+        panel.level = .statusBar
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.hidesOnDeactivate = false
+        panel.ignoresMouseEvents = true
+        panel.contentViewController = hostingController
 
-        // Anchor to the bottom edge of the badge status item (appears below the menu bar).
-        effects.showPopover(popover, button)
-
-        // Detach from the status item's window so the popover isn't clipped
-        // by the menu bar frame (technique from the Doll reference).
-        if let popoverWindow = popover.contentViewController?.view.window {
-            popoverWindow.parent?.removeChildWindow(popoverWindow)
-        }
-
-        activeToastPopover = popover
+        effects.showToastPanel(panel, button)
+        activeToastPanel = panel
 
         // Schedule auto-dismiss after 3 seconds.
-        let closePopover = effects.closePopover
-        let task = DispatchWorkItem { [weak self, weak popover] in
-            if let popover { closePopover(popover) }
-            if self?.activeToastPopover === popover {
-                self?.activeToastPopover = nil
+        let closePanel = effects.closeToastPanel
+        let task = DispatchWorkItem { [weak self, weak panel] in
+            if let panel { closePanel(panel) }
+            if self?.activeToastPanel === panel {
+                self?.activeToastPanel = nil
             }
         }
         toastDismissTask = task
         effects.scheduleDismiss(task)
+    }
+
+    private static func positionToastPanel(_ panel: NSPanel, anchoredTo button: NSButton) {
+        guard let window = button.window,
+              let screen = window.screen ?? NSScreen.main else { return }
+
+        let buttonFrame = window.convertToScreen(button.convert(button.bounds, to: nil))
+        let size = panel.frame.size
+        let visibleFrame = screen.visibleFrame
+        let gap: CGFloat = 8
+        let maxX = max(visibleFrame.minX + gap, visibleFrame.maxX - size.width - gap)
+        let x = min(max(buttonFrame.midX - size.width / 2, visibleFrame.minX + gap), maxX)
+        let y = max(visibleFrame.minY + gap, buttonFrame.minY - size.height - gap)
+
+        panel.setFrame(NSRect(x: x, y: y, width: size.width, height: size.height), display: true)
+        panel.orderFrontRegardless()
     }
 
     // MARK: - Badge status item actions

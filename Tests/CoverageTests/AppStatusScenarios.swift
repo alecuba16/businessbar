@@ -133,10 +133,14 @@ enum AppStatusScenarios {
         f.preferencesChanged()
         await settle()
         try c.expect(badge.ownedButton.image === zeroImage, "Unchanged zero count reuses image")
-        try c.equal(f.popovers.count, 0, "Initial badge baseline never toasts")
+        try c.equal(f.toastPanels.count, 0, "Initial badge baseline never toasts")
         f.badges.updateBadge(for: app.id, badge: .known(1))
         await settle()
-        try c.equal(f.popovers.count, 1, "Badge increase creates one fake-shown popover")
+        try c.equal(f.toastPanels.count, 1, "Badge increase creates one toast panel")
+        let toastPanel = f.toastPanels[0]
+        try c.expect(toastPanel.styleMask.contains(.nonactivatingPanel), "Badge toast does not activate the app")
+        try c.expect(!toastPanel.canBecomeKey && !toastPanel.canBecomeMain, "Badge toast cannot take window focus")
+        try c.expect(toastPanel.ignoresMouseEvents, "Badge toast passes mouse clicks through")
         try c.expect(badge.ownedButton.image !== zeroImage, "Positive count renders new image")
         let countImage = badge.ownedButton.image
         f.preferencesChanged()
@@ -144,11 +148,11 @@ enum AppStatusScenarios {
         try c.expect(badge.ownedButton.image === countImage, "Count cache avoids rendering again")
         f.badges.updateBadge(for: app.id, badge: .known(3))
         await settle()
-        try c.equal(f.popovers.count, 2, "Second increase replaces toast")
+        try c.equal(f.toastPanels.count, 2, "Second increase replaces toast")
         try c.expect(f.dismissals[0].isCancelled, "Replacement cancels old dismiss work")
-        try c.equal(f.closedPopovers.count, 1, "Replacement closes old popover")
+        try c.equal(f.closedToastPanels.count, 1, "Replacement closes old toast panel")
         f.dismissals.last?.perform()
-        try c.equal(f.closedPopovers.count, 2, "Fake scheduled dismiss closes latest popover")
+        try c.equal(f.closedToastPanels.count, 2, "Fake scheduled dismiss closes latest toast panel")
         badge.ownedButton.performClick(nil)
         try c.equal(f.resolvedIDs, [app.id], "Badge action resolves exact bundle ID")
         try c.equal(f.openedApplications, [f.applicationURL], "Badge action opens resolved application through fake")
@@ -182,7 +186,7 @@ enum AppStatusScenarios {
         // renders its own image, and a later known count re-renders.
         f.badges.updateBadge(for: app.id, badge: .unknown)
         await settle()
-        try c.expect(f.popovers.count == 2, "Unknown badge does not toast over a known count")
+        try c.expect(f.toastPanels.count == 2, "Unknown badge does not toast over a known count")
         let dotImage = badge.ownedButton.image
         try c.expect(dotImage != nil && dotImage !== countImage, "Unknown badge renders the dot image")
         f.preferencesChanged()
@@ -194,7 +198,7 @@ enum AppStatusScenarios {
         await settle()
         f.badges.updateBadge(for: app.id, badge: .unknown)
         await settle()
-        try c.equal(f.popovers.count, 3, "Dot appearing from nothing toasts")
+        try c.equal(f.toastPanels.count, 3, "Dot appearing from nothing toasts")
         f.defaults.set(true, forKey: Constants.Defaults.hideIconWhenNoNotification)
         f.badges.updateBadge(for: app.id, badge: nil)
         await settle()
@@ -385,8 +389,8 @@ enum AppStatusScenarios {
         var templates: [PromptTemplate] = []
         var runningIDs: Set<String> = []
         var runningQueries = 0
-        var popovers: [NSPopover] = []
-        var closedPopovers: [NSPopover] = []
+        var toastPanels: [NSPanel] = []
+        var closedToastPanels: [NSPanel] = []
         var dismissals: [DispatchWorkItem] = []
         var resolvedIDs: [String] = []
         var openedApplications: [URL] = []
@@ -444,8 +448,8 @@ enum AppStatusScenarios {
             effects.makeClient = { [unowned self] id in clientRequests.append(id); return clientAvailable ? Client() : nil }
             effects.rewrite = { [unowned self] template, _ in rewrites.append(template) }
             effects.toast = { [unowned self] message, _, _ in toastMessages.append(message) }
-            effects.showPopover = { [unowned self] popover, _ in popovers.append(popover) }
-            effects.closePopover = { [unowned self] in closedPopovers.append($0) }
+            effects.showToastPanel = { [unowned self] panel, _ in toastPanels.append(panel) }
+            effects.closeToastPanel = { [unowned self] in closedToastPanels.append($0) }
             effects.scheduleDismiss = { [unowned self] in dismissals.append($0) }
             effects.quit = { [unowned self] in quits += 1 }
             effects.answerInvites = { [unowned self] in answerOpens += 1 }

@@ -5,6 +5,10 @@ All notable changes to BusinessBar will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.8] - 2026-12-16
+### Fixed
+- Badge count toasts no longer steal focus or intercept mouse clicks
+
 ## [1.8.7] - 2026-12-09
 ### Fixed
 - Notification badges show again: the monitor cached its Dock accessibility element at init, so a cache built before the permission grant or after a Dock restart failed every read forever while the app stayed trusted. It now re-resolves the Dock element when monitoring starts, retries the scan when a trusted process reads zero Dock items, and each poll probes the Dock children and self-heals the element, the app matches and the observer when the probe fails

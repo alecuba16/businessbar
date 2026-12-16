@@ -3,8 +3,8 @@ import BusinessBarCore
 import SwiftUI
 
 /// Minimal toast shown when a monitored app's badge increases.
-/// Displayed inside an arrow-less NSPopover anchored to the app's badge
-/// status item and auto-dismissed after 3 seconds.
+/// The material keeps counts readable over desktop content; the panel does not
+/// activate the app or intercept clicks.
 /// A dot badge (unknown count) renders the icon with a small red dot: the
 /// honest state has no number to print.
 struct ToastView: View {
@@ -40,5 +40,6 @@ struct ToastView: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
     }
 }
