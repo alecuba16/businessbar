@@ -51,6 +51,9 @@ enum AppCoverageScenarios {
         await run("companion-wave2", focused: focused, failures: &failures) { try await AppCompanionWave2Scenarios.run(context) }
         await run("wave6", focused: focused, failures: &failures) { try await AppWave6Scenarios.run(context) }
         await run("tutorial", focused: focused, failures: &failures) { try await AppTutorialScenarios.run(context) }
+        // Last on purpose: it inspects the windows and seams the other
+        // scenarios left behind.
+        await run("focus-isolation", focused: focused, failures: &failures) { try await AppFocusIsolationScenarios.run(context) }
         if !failures.isEmpty { throw CoverageContext.Failure(description: failures.joined(separator: "\n")) }
     }
 

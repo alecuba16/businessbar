@@ -111,6 +111,9 @@ public final class SelectionService: @unchecked Sendable {
 
     static func currentFrontmostApplication() -> FrontmostApplication? {
         if let frontmostApplicationOverride { return frontmostApplicationOverride() }
+        // A test run can only ever name the user's app here, which three
+        // callers would then modify. Scenarios inject one instead.
+        guard TestRuntime.allowsForeignAppAccess else { return nil }
         guard let app = NSWorkspace.shared.frontmostApplication else { return nil }
         return FrontmostApplication(
             bundleIdentifier: app.bundleIdentifier, processIdentifier: app.processIdentifier
@@ -500,6 +503,7 @@ public final class SelectionService: @unchecked Sendable {
     /// during the suppression interval, posted at the annotated session tap.
     /// Raw HID tap delivery is what some editors choke on.
     private static func simulatePaste() -> Bool {
+        guard TestRuntime.allowsSyntheticInput else { return true }
         guard let source = CGEventSource(stateID: .combinedSessionState) else { return false }
         source.setLocalEventsFilterDuringSuppressionState(
             [.permitLocalMouseEvents, .permitSystemDefinedEvents],
@@ -646,6 +650,7 @@ public final class SelectionService: @unchecked Sendable {
     // MARK: - Helpers
 
     private static func simulateCopy() -> Bool {
+        guard TestRuntime.allowsSyntheticInput else { return true }
         guard let source = CGEventSource(stateID: .combinedSessionState),
               let keyDown = CGEvent(keyboardEventSource: source, virtualKey: 0x08, keyDown: true),
               let keyUp = CGEvent(keyboardEventSource: source, virtualKey: 0x08, keyDown: false)

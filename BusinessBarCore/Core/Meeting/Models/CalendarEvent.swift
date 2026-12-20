@@ -28,6 +28,15 @@ public struct CalendarEvent: Identifiable, Hashable {
     /// records (personal calendars) report `.accepted`, not `.pending`, so
     /// they never trigger invitation popups.
     public let myRSVPStatus: RSVPStatus
+    /// When the event was created in its source calendar. This is the only
+    /// honest answer to "is this event new": the app's own first-seen
+    /// timestamp says when this run happened to fetch it, which is the whole
+    /// fetch horizon on a cold start. Backends fill it from EventKit's
+    /// `creationDate` and Google's `created`, and recurring occurrences
+    /// carry the series creation, so an occurrence of a months-old series
+    /// never looks new. `nil` means the backend did not report it, and such
+    /// an event never counts as recently added.
+    public let creationDate: Date?
 
     public var duration: TimeInterval {
         endDate.timeIntervalSince(startDate)
@@ -75,7 +84,8 @@ public struct CalendarEvent: Identifiable, Hashable {
         status: EventStatus = .confirmed,
         myRSVPStatus: RSVPStatus = .accepted,
         occurrenceDate: Date? = nil,
-        isRecurring: Bool = false
+        isRecurring: Bool = false,
+        creationDate: Date? = nil
     ) {
         self.id = id
         self.title = title
@@ -92,6 +102,7 @@ public struct CalendarEvent: Identifiable, Hashable {
         self.myRSVPStatus = myRSVPStatus
         self.occurrenceDate = occurrenceDate
         self.isRecurring = isRecurring
+        self.creationDate = creationDate
     }
 
     public init(from ekEvent: EKEvent, calendar: MBCalendar) {
@@ -110,6 +121,9 @@ public struct CalendarEvent: Identifiable, Hashable {
         self.isAllDay = ekEvent.isAllDay
         self.occurrenceDate = ekEvent.occurrenceDate
         self.isRecurring = ekEvent.hasRecurrenceRules || ekEvent.isDetached
+        // Series-level creation: every occurrence of one series reports the
+        // same date, so recency stays a property of the series.
+        self.creationDate = ekEvent.creationDate
 
         switch ekEvent.status {
         case .none:

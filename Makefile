@@ -1,12 +1,14 @@
 # Makefile for BusinessBar
 
-.PHONY: all build release app app-release install uninstall dmg run clean setup xcode test help
+.PHONY: all build release app app-release install uninstall dmg run clean setup xcode test test-clt help
 
 APP_NAME  = BusinessBar
 INSTALL   = /Applications/$(APP_NAME).app
 DEBUG_BIN = .build/debug/$(APP_NAME)
 # Empty under full Xcode; CLT builds need the SwiftUI macro plugin flags.
 PLUGIN_FLAGS = $(shell scripts/swift-clt-plugins.sh flags 2>/dev/null)
+# `make test-clt FILTER=MeetingManager` runs only matching suites/methods.
+TEST_FILTER_ARG = $(if $(FILTER),--filter $(FILTER),)
 
 # ── Default ────────────────────────────────────────────────────────────────────
 all: app
@@ -55,9 +57,16 @@ run: app
 	@open "$(APP_NAME).app"
 
 # ── Tests ─────────────────────────────────────────────────────────────────────
+# Needs full Xcode: XCTest.framework is Xcode-only.
 test:
 	@echo "Running tests…"
 	@swift test $(PLUGIN_FLAGS)
+
+# Same test sources, no Xcode: vendored XCTest shim plus a generated runner.
+# See DEVELOPMENT.md.
+test-clt:
+	@echo "Running unit tests under Command Line Tools…"
+	@bash scripts/test-unit-clt.sh $(TEST_FILTER_ARG)
 
 # Stash the SwiftUI macro plugin dylibs from an installed Xcode into the
 # gitignored Vendor/ dir, so CLT builds keep working without Xcode.
@@ -89,7 +98,9 @@ help:
 	@echo "  make install     → release .app → /Applications"
 	@echo "  make uninstall   → remove from /Applications"
 	@echo "  make dmg         → snapshot .app + versioned DMG"
-	@echo "  make test        → run unit tests"
+	@echo "  make test        → run unit tests (needs Xcode)"
+	@echo "  make test-clt    → run unit tests under CLT only"
+	@echo "                     (FILTER=Name to run a subset)"
 	@echo "  make setup       → resolve SPM dependencies"
 	@echo "  make plugins-refresh → stash SwiftUI macro plugins from Xcode (CLT builds)"
 	@echo "  make xcode       → open in Xcode"

@@ -34,6 +34,25 @@ public enum EventDisplayPlanner {
         }
     }
 
+    /// Whether an event belongs on the agenda for a day starting at
+    /// `dayStart`. Two ways in: it starts during that day, or it already
+    /// started and is still running. The second case is what a multi-day
+    /// event needs: a full-day event that began yesterday, or an overnight
+    /// block, is still today's business.
+    ///
+    /// Both the status-bar pick and the menu sections read this one rule.
+    /// They used to disagree: the pick took every event starting before the
+    /// agenda end, while the menu bucketed only events starting inside the
+    /// day, so an event spanning days showed in the menu bar and vanished
+    /// from the list.
+    public static func isOnAgenda(
+        _ event: CalendarEvent,
+        dayStart: Date,
+        dayEnd: Date
+    ) -> Bool {
+        event.startDate < dayEnd && event.endDate > dayStart
+    }
+
     /// First non-dismissed event that has not ended yet.
     public static func nextEvent(
         from events: [CalendarEvent],
@@ -53,11 +72,23 @@ public enum EventDisplayPlanner {
         events.filter { $0.myRSVPStatus == .pending && $0.endDate > now }
     }
 
-    /// Events the app first saw within the recency window, newest first.
-    /// Drives the menu's recently-added region. Input order is arbitrary;
-    /// the returned order follows when each event was first observed.
+    /// True when the source calendar reports the event created inside the
+    /// window. An event with no creation date is not recent: guessing from
+    /// the app's own fetch history is the bug this predicate replaces.
+    public static func isRecentlyCreated(
+        _ event: CalendarEvent,
+        now: Date = Date(),
+        window: TimeInterval = 24 * 3600
+    ) -> Bool {
+        guard let created = event.creationDate else { return false }
+        return created >= now.addingTimeInterval(-window)
+    }
+
+    /// Events the source calendar reports as created inside the window,
+    /// newest creation first. Drives the menu's recently-added region and
+    /// the new-event notification, so both answer one question with one
+    /// rule: when was the event created, not when did this run fetch it.
     public static func recentEvents(
-        firstSeen: [String: Date],
         from events: [CalendarEvent],
         now: Date = Date(),
         window: TimeInterval = 24 * 3600,
@@ -65,12 +96,12 @@ public enum EventDisplayPlanner {
     ) -> [CalendarEvent] {
         let cutoff = now.addingTimeInterval(-window)
         return events
-            .compactMap { event -> (event: CalendarEvent, seen: Date)? in
-                guard let seen = firstSeen[event.id], seen >= cutoff else { return nil }
-                return (event, seen)
+            .compactMap { event -> (event: CalendarEvent, created: Date)? in
+                guard let created = event.creationDate, created >= cutoff else { return nil }
+                return (event, created)
             }
             .sorted { lhs, rhs in
-                if lhs.seen != rhs.seen { return lhs.seen > rhs.seen }
+                if lhs.created != rhs.created { return lhs.created > rhs.created }
                 return lhs.event.startDate < rhs.event.startDate
             }
             .prefix(limit)

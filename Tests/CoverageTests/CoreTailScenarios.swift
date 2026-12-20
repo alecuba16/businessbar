@@ -77,6 +77,7 @@ enum CoreTailScenarios {
         try c.equal(mapped.location, "Fixture Room", "Event location mapped")
         try c.equal(mapped.calendar.title, "Fixture Calendar", "Event calendar mapped")
         try c.equal(mapped.startDate, event.startDate, "Event start mapped")
+        try c.equal(mapped.creationDate, event.creationDate, "Event creation date mapped straight from EventKit")
         try c.equal(mapped.endDate, event.endDate, "Event end mapped")
     }
 

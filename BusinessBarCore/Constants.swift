@@ -70,6 +70,9 @@ enum Constants {
         // Recently added events region in the menu.
         static let recentEventsLimit = "recentEventsLimit"
         static let recentEventsWindowDays = "recentEventsWindowDays"
+        // Occurrences already announced as new, keyed to their creation date
+        // so the memory expires with the recent window instead of growing.
+        static let announcedNewEvents = "announcedNewEvents"
         // Days ahead the calendar fetch window reaches.
         static let fetchHorizonDays = "fetchHorizonDays"
     }

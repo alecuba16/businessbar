@@ -219,17 +219,23 @@ private final class StubModelsServer: @unchecked Sendable {
         }
     }
 
-    /// Async bind wait. RunLoop.main.run(until:) exits instantly with no
-    /// sources attached, so a runloop spin measured 2000 iterations in
-    /// 0.4ms and gave the listener no time at all; Task.sleep yields real
-    /// wall-clock time to the listener queue.
+    /// Async bind wait; Task.sleep yields real time, a runloop spin did not.
+    /// Polls the listener state, not the port, so a bind error survives.
     func waitUntilBound() async throws {
         for _ in 0..<300 {
-            if (listener.port?.rawValue ?? 0) != 0 { return }
-            try await Task.sleep(nanoseconds: 10_000_000)
+            switch listener.state {
+            case .ready: return
+            case .failed(let error):
+                listener.cancel()
+                throw CoverageContext.Failure(description: "Stub server failed to bind: \(error)")
+            default:
+                try await Task.sleep(nanoseconds: 10_000_000)
+            }
         }
         listener.cancel()
-        throw CoverageContext.Failure(description: "Stub server failed to bind (port stayed 0 for 3s)")
+        throw CoverageContext.Failure(
+            description: "Stub server did not become ready in 3s (state: \(listener.state))"
+        )
     }
 
     var port: UInt16 { listener.port?.rawValue ?? 0 }

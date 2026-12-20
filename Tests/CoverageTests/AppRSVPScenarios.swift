@@ -219,7 +219,8 @@ enum AppRSVPScenarios {
             id: "moving", title: "Moved meeting",
             startDate: now.addingTimeInterval(3600), endDate: now.addingTimeInterval(4200),
             location: nil, notes: nil, url: URL(string: "https://zoom.us/j/123456789"), calendar: calendar,
-            organizer: nil, attendees: [], myRSVPStatus: .accepted
+            organizer: nil, attendees: [], myRSVPStatus: .accepted,
+            creationDate: now.addingTimeInterval(-600)
         )
         store.events = [moving]
         let meetings = MeetingManager(eventStore: store, nowProvider: { now }, defaults: defaults, notificationCenter: notifications)
@@ -253,7 +254,8 @@ enum AppRSVPScenarios {
             id: moving.id, title: moving.title,
             startDate: now.addingTimeInterval(5400), endDate: now.addingTimeInterval(6000),
             location: moving.location, notes: moving.notes, url: moving.meetingLink, calendar: calendar,
-            organizer: moving.organizer, attendees: moving.attendees, myRSVPStatus: .accepted
+            organizer: moving.organizer, attendees: moving.attendees, myRSVPStatus: .accepted,
+            creationDate: moving.creationDate
         )
         store.events = [shifted]
         await meetings.refreshEvents()
@@ -266,7 +268,8 @@ enum AppRSVPScenarios {
             id: "second", title: "Second meeting",
             startDate: now.addingTimeInterval(7200), endDate: now.addingTimeInterval(7800),
             location: nil, notes: nil, url: nil, calendar: calendar,
-            organizer: nil, attendees: [], myRSVPStatus: .accepted
+            organizer: nil, attendees: [], myRSVPStatus: .accepted,
+            creationDate: now.addingTimeInterval(-300)
         )
         store.events = [shifted, second]
         await meetings.refreshEvents()
@@ -282,13 +285,15 @@ enum AppRSVPScenarios {
             id: second.id, title: second.title,
             startDate: now.addingTimeInterval(9000), endDate: now.addingTimeInterval(9600),
             location: second.location, notes: second.notes, url: second.meetingLink, calendar: calendar,
-            organizer: second.organizer, attendees: second.attendees, myRSVPStatus: .accepted
+            organizer: second.organizer, attendees: second.attendees, myRSVPStatus: .accepted,
+            creationDate: second.creationDate
         )
         let reshifted = CalendarEvent(
             id: shifted.id, title: shifted.title,
             startDate: now.addingTimeInterval(6600), endDate: now.addingTimeInterval(7200),
             location: shifted.location, notes: shifted.notes, url: shifted.meetingLink, calendar: calendar,
-            organizer: shifted.organizer, attendees: shifted.attendees, myRSVPStatus: .accepted
+            organizer: shifted.organizer, attendees: shifted.attendees, myRSVPStatus: .accepted,
+            creationDate: shifted.creationDate
         )
         store.events = [reshifted, secondShifted]
         await meetings.refreshEvents()

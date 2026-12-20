@@ -244,9 +244,21 @@ enum MenuBuilder {
         let now = Date()
         let startOfToday = calendar.startOfDay(for: now)
         let startOfTomorrow = calendar.date(byAdding: .day, value: 1, to: startOfToday)!
-        
-        let todayEvents = events.filter { $0.startDate >= startOfToday && $0.startDate < startOfTomorrow }
-        let tomorrowEvents = events.filter { $0.startDate >= startOfTomorrow }
+
+        // Bucket by which day the event is live on, not only by its start day.
+        // A full-day event spanning several days, or a block running past
+        // midnight, starts before today and would otherwise fall in neither
+        // bucket: it showed in the menu bar and never in this list.
+        let todayEvents = events.filter {
+            EventDisplayPlanner.isOnAgenda($0, dayStart: startOfToday, dayEnd: startOfTomorrow)
+        }
+        let todayEventIDs = Set(todayEvents.map(\.id))
+        let tomorrowStart = startOfTomorrow
+        let tomorrowEnd = calendar.date(byAdding: .day, value: 1, to: startOfTomorrow)!
+        let tomorrowEvents = events.filter {
+            EventDisplayPlanner.isOnAgenda($0, dayStart: tomorrowStart, dayEnd: tomorrowEnd)
+                && !todayEventIDs.contains($0.id)
+        }
         
         if !todayEvents.isEmpty {
             let todayHeader = NSMenuItem(title: "— Today —", action: nil, keyEquivalent: "")

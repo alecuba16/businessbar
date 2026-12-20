@@ -40,6 +40,9 @@ enum Constants {
         // Recently added events region in the menu.
         static let recentEventsLimit = "recentEventsLimit"
         static let recentEventsWindowDays = "recentEventsWindowDays"
+        // Occurrences already announced as new, keyed to their creation date
+        // so the memory expires with the recent window instead of growing.
+        static let announcedNewEvents = "announcedNewEvents"
         // Days ahead the calendar fetch window reaches.
         static let fetchHorizonDays = "fetchHorizonDays"
         // LLM Companion
@@ -79,7 +82,7 @@ enum Constants {
         static let activityCheckInterval = 30       // seconds between idle checks
         static let activityIdleMultiplier = 3       // fire after N × checkInterval seconds idle
         static let recentEventsLimit = 5             // rows in the Recently added menu region
-        static let recentEventsWindowDays = 1       // first-seen window for that region
+        static let recentEventsWindowDays = 1       // creation-date window for that region
         static let fetchHorizonDays = 7             // days ahead the fetch window reaches
         static let companionBaseURL = "https://api.openai.com/v1"
         static let companionModel = "gpt-4o-mini"

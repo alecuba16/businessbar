@@ -156,6 +156,10 @@ enum CoreMeetingUtilitiesScenarios {
         catch { failures.append("recent bulk actions: \(error)") }
         do { try await recentAndTimeChangeOverlap(context) }
         catch { failures.append("recent and time-change overlap: \(error)") }
+        do { try await multiDayAgenda(context) }
+        catch { failures.append("multi-day agenda: \(error)") }
+        do { try await recentlyAddedCreationGate(context) }
+        catch { failures.append("recently-added creation gate: \(error)") }
         do { try ekParticipantMapping(context) }
         catch { failures.append("participant mapping: \(error)") }
         do { try await ekRespond(context) }
@@ -166,8 +170,13 @@ enum CoreMeetingUtilitiesScenarios {
     private static let instant = Date(timeIntervalSince1970: 1_772_964_000)
     private static let calendar = MBCalendar(id: "work", title: "Work", color: "#123456", source: "Fixture")
 
-    private static func event(_ id: String, start: TimeInterval = -60, end: TimeInterval = 600, status: CalendarEvent.EventStatus = .confirmed, occurrence: Date? = nil, recurring: Bool = false) -> CalendarEvent {
-        CalendarEvent(id: id, title: id, startDate: instant.addingTimeInterval(start), endDate: instant.addingTimeInterval(end), location: nil, notes: nil, url: nil, calendar: calendar, organizer: "Organizer", attendees: ["Attendee"], status: status, occurrenceDate: occurrence, isRecurring: recurring)
+    /// `created` is an offset in seconds from `instant`, or nil for a backend
+    /// that reported no creation date. It defaults to one hour ago: any event
+    /// the planner should treat as recent needs a creation date now that
+    /// recency is creation-based, and an undated default would silently empty
+    /// every region these fixtures feed.
+    private static func event(_ id: String, start: TimeInterval = -60, end: TimeInterval = 600, status: CalendarEvent.EventStatus = .confirmed, occurrence: Date? = nil, recurring: Bool = false, created: TimeInterval? = -3600) -> CalendarEvent {
+        CalendarEvent(id: id, title: id, startDate: instant.addingTimeInterval(start), endDate: instant.addingTimeInterval(end), location: nil, notes: nil, url: nil, calendar: calendar, organizer: "Organizer", attendees: ["Attendee"], status: status, occurrenceDate: occurrence, isRecurring: recurring, creationDate: created.map(instant.addingTimeInterval))
     }
 
     private static func plannerAndModels(_ context: CoverageContext) throws {
@@ -193,6 +202,16 @@ enum CoreMeetingUtilitiesScenarios {
         let declined = event("declined", status: .canceled)
         try context.equal(EventDisplayPlanner.nextEvent(from: [ended, live], now: instant)?.id, "live", "End boundary is excluded")
         try context.expect(EventDisplayPlanner.nextEvent(from: [live], dismissedIDs: ["live"], now: instant) == nil, "Dismissal wins over ongoing event")
+        // Agenda membership spans days: an event that started before the day
+        // and is still running belongs to it, an ended one does not.
+        let dayStart = instant
+        let dayEnd = instant.addingTimeInterval(24 * 3600)
+        let spanning = CalendarEvent(id: "spanning", title: "spanning", startDate: instant.addingTimeInterval(-2 * 24 * 3600), endDate: instant.addingTimeInterval(3600), location: nil, notes: nil, url: nil, calendar: calendar, organizer: nil, attendees: [], isAllDay: true)
+        let endedBefore = CalendarEvent(id: "ended-before", title: "ended-before", startDate: instant.addingTimeInterval(-3 * 24 * 3600), endDate: instant.addingTimeInterval(-2 * 24 * 3600), location: nil, notes: nil, url: nil, calendar: calendar, organizer: nil, attendees: [])
+        let startsLater = CalendarEvent(id: "starts-later", title: "starts-later", startDate: instant.addingTimeInterval(48 * 3600), endDate: instant.addingTimeInterval(49 * 3600), location: nil, notes: nil, url: nil, calendar: calendar, organizer: nil, attendees: [])
+        try context.expect(EventDisplayPlanner.isOnAgenda(spanning, dayStart: dayStart, dayEnd: dayEnd), "Multi-day event that began earlier is on the agenda")
+        try context.expect(!EventDisplayPlanner.isOnAgenda(endedBefore, dayStart: dayStart, dayEnd: dayEnd), "Ended multi-day event is off the agenda")
+        try context.expect(!EventDisplayPlanner.isOnAgenda(startsLater, dayStart: dayStart, dayEnd: dayEnd), "Event starting after the day is off the agenda")
         try context.equal(EventDisplayPlanner.filter([live, declined], dismissedIDs: [], showDeclined: false).map(\.id), ["live"], "Declined events hidden")
         try context.equal(EventDisplayPlanner.filter([live, declined], dismissedIDs: ["live"], showDeclined: true).map(\.id), ["declined"], "Visibility does not restore dismissed event")
         let ownDecline = CalendarEvent(id: "own-decline", title: "own-decline", startDate: instant.addingTimeInterval(-60), endDate: instant.addingTimeInterval(600), location: nil, notes: nil, url: nil, calendar: calendar, organizer: "Boss", attendees: ["Boss"], myRSVPStatus: .declined)
@@ -201,14 +220,33 @@ enum CoreMeetingUtilitiesScenarios {
         let pendingLive = CalendarEvent(id: "pending-live", title: "pending-live", startDate: instant.addingTimeInterval(-60), endDate: instant.addingTimeInterval(600), location: nil, notes: nil, url: nil, calendar: calendar, organizer: "Boss", attendees: ["Boss"], myRSVPStatus: .pending)
         let pendingEnded = CalendarEvent(id: "pending-ended", title: "pending-ended", startDate: instant.addingTimeInterval(-4200), endDate: instant.addingTimeInterval(-60), location: nil, notes: nil, url: nil, calendar: calendar, organizer: "Boss", attendees: ["Boss"], myRSVPStatus: .pending)
         try context.equal(EventDisplayPlanner.pendingInvites(from: [pendingLive, pendingEnded], now: instant).map(\.id), ["pending-live"], "Ended invitations stay out of the pending set")
-        let recentSoon = event("recent-soon", start: 3600, end: 4200)
-        let recentOld = event("recent-old", start: 7200, end: 7800)
-        let firstSeen: [String: Date] = [
-            recentSoon.id: instant.addingTimeInterval(-3600),
-            recentOld.id: instant.addingTimeInterval(-48 * 3600)
-        ]
-        try context.equal(EventDisplayPlanner.recentEvents(firstSeen: firstSeen, from: [recentSoon, recentOld], now: instant).map(\.id), ["recent-soon"], "Only events first seen inside the window are recent")
-        try context.equal(EventDisplayPlanner.recentEvents(firstSeen: [:], from: [recentSoon], now: instant).map(\.id), [], "Events without first-seen memory are not recent")
+        // Recency follows the event's own creation date, not the app's fetch
+        // history: an event created an hour ago is recent, one created two
+        // days ago is not, whatever order the app happened to fetch them in.
+        let recentSoon = event("recent-soon", start: 3600, end: 4200, created: -3600)
+        let recentOld = event("recent-old", start: 7200, end: 7800, created: -48 * 3600)
+        let undated = event("undated", start: 1800, end: 2400, created: nil)
+        try context.equal(EventDisplayPlanner.recentEvents(from: [recentSoon, recentOld], now: instant).map(\.id), ["recent-soon"], "Only events created inside the window are recent")
+        try context.equal(EventDisplayPlanner.recentEvents(from: [undated], now: instant).map(\.id), [], "Events without a creation date are not recent")
+        try context.expect(EventDisplayPlanner.isRecentlyCreated(recentSoon, now: instant), "Recently created event matches the predicate")
+        try context.expect(!EventDisplayPlanner.isRecentlyCreated(undated, now: instant), "Undated event never matches the predicate")
+        
+        // Newest creation first, and a recurring occurrence inherits the
+        // series creation, so an old series never resurfaces as new.
+        let createdEarlier = event("created-earlier", start: 3600, end: 4200, created: -7200)
+        let createdLater = event("created-later", start: 5400, end: 6000, created: -600)
+        try context.equal(
+            EventDisplayPlanner.recentEvents(from: [createdEarlier, createdLater], now: instant).map(\.id),
+            ["created-later", "created-earlier"],
+            "Rows order by creation date, newest first"
+        )
+        let oldSeries = event("old-series", start: 3600, end: 4200, occurrence: instant.addingTimeInterval(3600), recurring: true, created: -60 * 24 * 3600)
+        try context.equal(EventDisplayPlanner.recentEvents(from: [oldSeries], now: instant).map(\.id), [], "Occurrence of an old series is not recent")
+        try context.equal(
+            EventDisplayPlanner.recentEvents(from: [createdEarlier, createdLater, recentSoon], now: instant, limit: 2).map(\.id),
+            ["created-later", "recent-soon"],
+            "Limit keeps the newest creations"
+        )
         try context.equal(live.duration, 660, "Model duration retains start and end")
         try context.equal(live.organizer, "Organizer", "Organizer retained")
         try context.equal(live.attendees, ["Attendee"], "Attendees retained")
@@ -497,8 +535,8 @@ enum CoreMeetingUtilitiesScenarios {
         }
         defer { newObserver.cancel(); pendingObserver.cancel() }
 
-        let invited = CalendarEvent(id: "invited", title: "Invited", startDate: instant.addingTimeInterval(600), endDate: instant.addingTimeInterval(1200), location: nil, notes: nil, url: nil, calendar: calendar, organizer: "Boss", attendees: ["Boss", "Me"], myRSVPStatus: .pending)
-        let personal = CalendarEvent(id: "personal", title: "Personal", startDate: instant.addingTimeInterval(300), endDate: instant.addingTimeInterval(900), location: nil, notes: nil, url: nil, calendar: calendar, organizer: nil, attendees: [], myRSVPStatus: .accepted)
+        let invited = CalendarEvent(id: "invited", title: "Invited", startDate: instant.addingTimeInterval(600), endDate: instant.addingTimeInterval(1200), location: nil, notes: nil, url: nil, calendar: calendar, organizer: "Boss", attendees: ["Boss", "Me"], myRSVPStatus: .pending, creationDate: instant.addingTimeInterval(-600))
+        let personal = CalendarEvent(id: "personal", title: "Personal", startDate: instant.addingTimeInterval(300), endDate: instant.addingTimeInterval(900), location: nil, notes: nil, url: nil, calendar: calendar, organizer: nil, attendees: [], myRSVPStatus: .accepted, creationDate: instant.addingTimeInterval(-1200))
 
         store.events = [invited, personal]
         await manager.refreshEvents()
@@ -512,7 +550,7 @@ enum CoreMeetingUtilitiesScenarios {
         try context.equal(newEventPosts.count, 1, "Known events are not re-announced")
         try context.equal(pendingPosts.count, 2, "Unanswered invite re-announced on every refresh")
 
-        let late = CalendarEvent(id: "late", title: "Late", startDate: instant.addingTimeInterval(1500), endDate: instant.addingTimeInterval(2000), location: nil, notes: nil, url: nil, calendar: calendar, organizer: nil, attendees: [], myRSVPStatus: .accepted)
+        let late = CalendarEvent(id: "late", title: "Late", startDate: instant.addingTimeInterval(1500), endDate: instant.addingTimeInterval(2000), location: nil, notes: nil, url: nil, calendar: calendar, organizer: nil, attendees: [], myRSVPStatus: .accepted, creationDate: instant.addingTimeInterval(-120))
         store.events = [invited, personal, late]
         await manager.refreshEvents()
         try context.equal(newEventPosts.last?.map(\.id), ["late"], "Only the new event is announced")
@@ -790,6 +828,197 @@ enum CoreMeetingUtilitiesScenarios {
         await manager.refreshEvents()
         try context.equal(manager.events.map(\.id), [], "Dismiss all hides the events from the agenda")
         try context.equal(manager.recentEvents.map(\.id), [], "Dismissed rows cannot come back on refresh")
+    }
+
+    /// The reported bug: a full-day event spanning several days showed in the
+    /// menu bar and was missing from the upcoming list. The bar pick took every
+    /// event starting before the agenda end, while the list bucketed only by
+    /// start day, so a multi-day event began before today and matched neither
+    /// bucket. Both paths now read `EventDisplayPlanner.isOnAgenda`.
+    private static func multiDayAgenda(_ context: CoverageContext) async throws {
+        let defaults = try context.defaults("meeting-multiday-agenda")
+        defaults.set(true, forKey: Constants.Defaults.featureCalendar)
+        defaults.set(try JSONEncoder().encode([calendar.id]), forKey: Constants.Defaults.selectedCalendars)
+        let notifications = NotificationCenter()
+        let store = CoverageEventStore()
+        store.calendars = [calendar]
+        let manager = MeetingManager(eventStore: store, nowProvider: { instant }, defaults: defaults, notificationCenter: notifications)
+        await Task.yield()
+
+        let dayStart = Calendar.current.startOfDay(for: instant)
+        let spanning = CalendarEvent(
+            id: "spanning", title: "Spanning",
+            startDate: dayStart.addingTimeInterval(-2 * 24 * 3600),
+            endDate: dayStart.addingTimeInterval(20 * 3600),
+            location: nil, notes: nil, url: nil,
+            calendar: calendar, organizer: nil, attendees: [], isAllDay: true
+        )
+        let endedBefore = CalendarEvent(
+            id: "ended-before", title: "Ended",
+            startDate: dayStart.addingTimeInterval(-4 * 24 * 3600),
+            endDate: dayStart.addingTimeInterval(-3 * 24 * 3600),
+            location: nil, notes: nil, url: nil,
+            calendar: calendar, organizer: nil, attendees: []
+        )
+        store.events = [spanning, endedBefore]
+        await manager.refreshEvents()
+
+        // The pick exists, so the bar has something to show.
+        try context.equal(manager.nextEvent?.id, "spanning", "Multi-day event becomes the next event")
+        // The same event must be in the agenda list the menu renders, or the bar
+        // shows a title with no matching row: exactly the reported symptom.
+        try context.equal(manager.events.map(\.id), ["spanning"], "Agenda list carries the multi-day event the bar shows")
+        // An event that ended before today is neither picked nor listed.
+        try context.expect(!manager.events.contains { $0.id == "ended-before" }, "Ended multi-day event stays off the agenda")
+        try context.equal(manager.horizonEvents.map(\.id), ["ended-before", "spanning"], "Horizon cache still holds both fetched events in start order")
+
+        // An overnight block crossing midnight belongs to both days it is live
+        // on, so it lists under today even though it started yesterday evening.
+        // Started before today and still running now: the case that used to
+        // show in the bar with no matching menu row.
+        let overnight = CalendarEvent(
+            id: "overnight", title: "Overnight",
+            startDate: dayStart.addingTimeInterval(-4 * 3600),
+            endDate: instant.addingTimeInterval(3600),
+            location: nil, notes: nil, url: nil,
+            calendar: calendar, organizer: nil, attendees: []
+        )
+        store.events = [overnight]
+        await manager.refreshEvents()
+        try context.equal(manager.events.map(\.id), ["overnight"], "Overnight block stays on today's agenda")
+        try context.equal(manager.nextEvent?.id, "overnight", "Overnight block is the next event while running")
+    }
+
+    /// The reported bug: events added long ago showed under the menu's
+    /// recently-added region and kept firing new-event notifications, and an
+    /// event could resurface on later days. Both symptoms came from recency
+    /// being the app's own first-seen timestamp over a 7-day fetch horizon,
+    /// which a cold start stamped wholesale and an in-memory set reset on
+    /// every launch. Recency now follows the source calendar's creation date,
+    /// and the announce memory survives restarts.
+    private static func recentlyAddedCreationGate(_ context: CoverageContext) async throws {
+        let defaults = try context.defaults("meeting-recent-creation-gate")
+        defaults.set(true, forKey: Constants.Defaults.featureCalendar)
+        defaults.set(try JSONEncoder().encode([calendar.id]), forKey: Constants.Defaults.selectedCalendars)
+        let notifications = NotificationCenter()
+        let store = CoverageEventStore()
+        store.calendars = [calendar]
+        var now = instant
+        let manager = MeetingManager(eventStore: store, nowProvider: { now }, defaults: defaults, notificationCenter: notifications)
+        await Task.yield()
+
+        var newPosts: [[CalendarEvent]] = []
+        let observer = notifications.publisher(for: .businessBarNewEventsAppeared).sink { note in
+            if let events = note.userInfo?["events"] as? [CalendarEvent] { newPosts.append(events) }
+        }
+        defer { observer.cancel() }
+
+        // An event created three weeks ago but scheduled tomorrow sits inside
+        // the fetch window. It is not new: the region stays empty and no
+        // notification fires, which the old first-seen rule got wrong on the
+        // very first refresh.
+        let oldEvent = event("old-event", start: 26 * 3600, end: 27 * 3600, created: -21 * 24 * 3600)
+        store.events = [oldEvent]
+        await manager.refreshEvents()
+        try context.equal(manager.recentEvents.map(\.id), [], "Old event never lands in the recently-added region")
+        try context.equal(newPosts.count, 0, "Old event never announces as new")
+
+        // A genuinely new event does land and announce exactly once.
+        let freshEvent = event("fresh-event", start: 30 * 3600, end: 31 * 3600, created: -900)
+        store.events = [oldEvent, freshEvent]
+        await manager.refreshEvents()
+        try context.equal(manager.recentEvents.map(\.id), ["fresh-event"], "Freshly created event lands in the region")
+        try context.equal(newPosts.map { $0.map(\.id) }, [["fresh-event"]], "Freshly created event announces once")
+
+        // Repeated polling of the same window stays silent.
+        await manager.refreshEvents()
+        await manager.refreshEvents()
+        try context.equal(newPosts.count, 1, "Repeated refreshes do not re-announce")
+        try context.equal(manager.recentEvents.map(\.id), ["fresh-event"], "Repeated refreshes keep the row")
+
+        // Marking the row read sticks across a refresh at the same clock: the
+        // creation window still covers the event, so only the read memory can
+        // be keeping it out.
+        manager.markRecentAsRead("fresh-event")
+        try context.equal(manager.recentEvents.map(\.id), [], "Read row leaves the region")
+        await manager.refreshEvents()
+        try context.equal(manager.recentEvents.map(\.id), [], "Read row stays out while the creation window still covers it")
+        try context.equal(manager.events.map(\.id).contains("fresh-event"), true, "Read row keeps its agenda place")
+        manager.dismissAllRecentEvents()
+
+        // Next day: the same two events are still inside the fetch window.
+        // The creation window has moved on, so the once-fresh event is out of
+        // the region and nothing re-announces. This is the "resurfaces on a
+        // later day" half of the report.
+        now = instant.addingTimeInterval(26 * 3600)
+        await manager.refreshEvents()
+        try context.equal(manager.recentEvents.map(\.id), [], "Yesterday's row does not resurface the next day")
+        try context.equal(newPosts.count, 1, "No announcement on the next day")
+
+        // A brand-new manager over the same defaults is a relaunch. The
+        // persisted announce memory plus the creation gate keep the old
+        // events quiet, so a restart cannot replay the horizon.
+        let relaunched = MeetingManager(eventStore: store, nowProvider: { now }, defaults: defaults, notificationCenter: notifications)
+        await Task.yield()
+        let postsBeforeRelaunch = newPosts.count
+        await relaunched.refreshEvents()
+        try context.equal(relaunched.recentEvents.map(\.id), [], "Relaunch shows no recently-added rows for old events")
+        try context.equal(newPosts.count, postsBeforeRelaunch, "Relaunch announces nothing for old events")
+
+        // An event created inside the window while the app was closed still
+        // announces after the relaunch: the gate is creation date, not uptime.
+        // Fixture offsets are relative to `instant`, and the clock has moved a
+        // day forward, so the creation sits just under the advanced `now`.
+        let createdWhileClosed = event("created-while-closed", start: 32 * 3600, end: 33 * 3600, created: 26 * 3600 - 1800)
+        store.events = [oldEvent, freshEvent, createdWhileClosed]
+        await relaunched.refreshEvents()
+        try context.equal(relaunched.recentEvents.map(\.id), ["created-while-closed"], "Event created while closed is recent")
+        try context.equal(newPosts.last?.map(\.id), ["created-while-closed"], "Event created while closed announces once")
+
+        // A recurring occurrence is not new: its series creation is what
+        // counts, so the same series cannot announce an occurrence a day.
+        let seriesOccurrence = event(
+            "series", start: 34 * 3600, end: 35 * 3600,
+            occurrence: now.addingTimeInterval(34 * 3600), recurring: true,
+            created: -90 * 24 * 3600
+        )
+        store.events = [seriesOccurrence]
+        await relaunched.refreshEvents()
+        try context.equal(relaunched.recentEvents.map(\.id), [], "Occurrence of an old series is not recent")
+        try context.equal(newPosts.last?.map(\.id), ["created-while-closed"], "Occurrence of an old series does not announce")
+
+        // A backend that reports no creation date never claims recency:
+        // falling back to fetch history is exactly the behaviour being fixed.
+        let undated = event("undated", start: 36 * 3600, end: 37 * 3600, created: nil)
+        store.events = [undated]
+        await relaunched.refreshEvents()
+        try context.equal(relaunched.recentEvents.map(\.id), [], "Undated event never counts as recent")
+        try context.equal(newPosts.last?.map(\.id), ["created-while-closed"], "Undated event never announces")
+
+        // The wide fetch window must not leak into recency. A wide horizon
+        // pulls in events scheduled ten days out; only their creation date
+        // decides the region, so the two knobs stay independent: widen the
+        // fetch and an old far-future event still stays out, while a new one
+        // lands there even though its day is far off.
+        defaults.set(14, forKey: Constants.Defaults.fetchHorizonDays)
+        defaults.set(false, forKey: Constants.Defaults.showTomorrowEvents)
+        let farOld = event("far-old", start: 10 * 24 * 3600, end: 10 * 24 * 3600 + 600, created: -30 * 24 * 3600)
+        let farNew = event("far-new", start: 9 * 24 * 3600, end: 9 * 24 * 3600 + 600, created: 26 * 3600 - 900)
+        store.events = [farOld, farNew]
+        // A fresh manager refreshes from its own init Task, so the baseline
+        // has to be taken before it exists or its post lands in the delta.
+        let postsBeforeWide = newPosts.count
+        let wideFetch = MeetingManager(eventStore: store, nowProvider: { now }, defaults: defaults, notificationCenter: notifications)
+        await Task.yield()
+        await wideFetch.refreshEvents()
+        try context.equal(wideFetch.horizonEvents.map(\.id), ["far-new", "far-old"], "Wide horizon fetches both far events")
+        try context.equal(wideFetch.recentEvents.map(\.id), ["far-new"], "Only the newly created far event is recent")
+        try context.equal(wideFetch.events.map(\.id), [], "Tomorrow-off agenda still excludes both far days")
+        // Count announcements rather than post batches: the init refresh and
+        // this explicit one race, and only the deduplicated count is stable.
+        let announcedHere = newPosts.dropFirst(postsBeforeWide).flatMap { $0.map(\.id) }
+        try context.equal(announcedHere.filter { $0 == "far-new" }.count, 1, "Wide horizon announces the new far event once")
+        try context.equal(announcedHere.filter { $0 == "far-old" }.count, 0, "Wide horizon never announces the old far event")
     }
 
     /// Overlap between the Recently added and Changed times regions: while

@@ -268,7 +268,7 @@ struct CalendarsTab: View {
                 .pickerStyle(.segmented)
                 .frame(maxWidth: 180)
 
-                Picker("First seen within:", selection: Binding(
+                Picker("Created within:", selection: Binding(
                     get: { recentEventsWindowDays },
                     set: { setRecentEventsWindowDays($0) }
                 )) {
@@ -279,7 +279,7 @@ struct CalendarsTab: View {
                 .pickerStyle(.segmented)
                 .frame(maxWidth: 240)
 
-                Text("Lists events BusinessBar observed appear for the first time in that window. The list restarts when the app restarts.")
+                Text("Lists events whose calendar says they were created in that window. Events added earlier never show here, however often the app restarts.")
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
