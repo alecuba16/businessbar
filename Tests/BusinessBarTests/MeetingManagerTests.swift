@@ -192,7 +192,8 @@ final class MeetingManagerTests: XCTestCase {
             startDate: future,
             endDate: future.addingTimeInterval(1800),
             location: nil, notes: nil, url: nil,
-            calendar: calendar, organizer: nil, attendees: []
+            calendar: calendar, organizer: nil, attendees: [],
+            creationDate: Date().addingTimeInterval(-600)
         )
         store.stubbedEvents = [event]
 
@@ -299,7 +300,11 @@ final class MeetingManagerRSVPTests: XCTestCase {
             calendar: calendar,
             organizer: "Boss",
             attendees: ["Boss", "Me"],
-            myRSVPStatus: .pending
+            myRSVPStatus: .pending,
+            // Created a little while ago: new-event announcements are gated on
+            // the creation date now, so a dated fixture is required for the
+            // notification case and harmless for the invitation cases.
+            creationDate: Date().addingTimeInterval(-600)
         )
     }
 
@@ -319,7 +324,8 @@ final class MeetingManagerRSVPTests: XCTestCase {
             startDate: day10.addingTimeInterval(3600),
             endDate: day10.addingTimeInterval(5400),
             location: nil, notes: nil, url: nil,
-            calendar: calendar, organizer: nil, attendees: []
+            calendar: calendar, organizer: nil, attendees: [],
+            creationDate: now.addingTimeInterval(-3600)
         )
         store.stubbedEvents = [futureEvent]
 
@@ -345,17 +351,17 @@ final class MeetingManagerRSVPTests: XCTestCase {
 
         // Marking the far-future row as read must stick even though the
         // agenda never lists the event, and it must survive a refresh at
-        // the same now (stale-first-seen is not the reason the row is gone).
+        // the same now (the creation window is not the reason the row is gone).
         manager.markRecentAsRead("day10-evt")
         XCTAssertTrue(manager.recentEvents.isEmpty, "future row readable without its day in the agenda")
         await manager.refreshEvents()
         try await Task.sleep(nanoseconds: 100_000_000)
-        XCTAssertTrue(manager.recentEvents.isEmpty, "read flag survives the refresh while first-seen is fresh")
+        XCTAssertTrue(manager.recentEvents.isEmpty, "read flag survives the refresh while the row is still inside the creation window")
         XCTAssertEqual(manager.horizonEvents.map(\.id), ["day10-evt"], "horizon cache holds the full window")
 
         // Time travel to the event's own day: the today-only agenda now
-        // lists it. The recent row must not come back either way, its
-        // first-seen memory is ten days stale by then.
+        // lists it. The recent row must not come back either way: the event
+        // was created ten days ago, so it is outside the creation window.
         now = day10.addingTimeInterval(1800)
         manager.recalculateNextEvent()
         try await Task.sleep(nanoseconds: 300_000_000)
@@ -447,7 +453,7 @@ final class MeetingManagerRSVPTests: XCTestCase {
         XCTAssertEqual(store.receivedRSVPs.first?.status, .declined)
     }
 
-    func test_newEventNotificationsFireOnlyForFirstSeenEvents() async throws {
+    func test_newEventNotificationsFireOnlyForRecentlyCreatedEvents() async throws {
         let (defaults, suiteName) = isolatedDefaults()
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let store = MockEventStore()
@@ -474,6 +480,24 @@ final class MeetingManagerRSVPTests: XCTestCase {
         // Second refresh with the same events must not re-post.
         await manager.refreshEvents()
         XCTAssertEqual(newEventPostings.count, 1)
+
+        // An event created long ago is never announced, however newly the app
+        // happens to fetch it: that was the reported bug.
+        let old = CalendarEvent(
+            id: "old",
+            title: "Old",
+            startDate: Date().addingTimeInterval(7200),
+            endDate: Date().addingTimeInterval(9000),
+            location: nil, notes: nil, url: nil,
+            calendar: calendar,
+            organizer: nil,
+            attendees: [],
+            creationDate: Date().addingTimeInterval(-21 * 24 * 3600)
+        )
+        store.stubbedEvents = [old]
+        await manager.refreshEvents()
+        XCTAssertEqual(newEventPostings.count, 1, "A weeks-old event must not announce as new")
+        XCTAssertTrue(manager.recentEvents.isEmpty, "A weeks-old event must not appear as recently added")
         _ = observer
     }
 

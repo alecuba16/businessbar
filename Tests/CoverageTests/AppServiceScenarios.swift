@@ -440,7 +440,7 @@ enum AppServiceScenarios {
         var signIns = 0
         var urls: [URL] = []
         var calendarJSON = ##"{"items":[{"id":"team@example.invalid","summary":"Team","backgroundColor":"#112233"},{"id":"fallback","summary":"Fallback"},{"id":"invalid"}]}"##
-        var eventJSON = #"{"items":[{"id":"timed","summary":"Planning","start":{"dateTime":"2026-10-30T10:00:00Z"},"end":{"dateTime":"2026-10-30T11:00:00Z"},"location":"https://meet.google.com/abc-defg-hij","description":"Agenda","organizer":{"email":"owner@example.invalid"},"attendees":[{"displayName":"Guest"},{"email":"other@example.invalid"},{}],"status":"cancelled"},{"id":"all-day","summary":"Holiday","start":{"date":"2026-10-30"},"end":{"date":"2026-10-31"}},{"id":"missing"},{"id":"bad-date","summary":"Bad","start":{"date":"no"},"end":{"date":"no"}}]}"#
+        var eventJSON = #"{"items":[{"id":"timed","summary":"Planning","start":{"dateTime":"2026-10-30T10:00:00Z"},"end":{"dateTime":"2026-10-30T11:00:00Z"},"location":"https://meet.google.com/abc-defg-hij","description":"Agenda","organizer":{"email":"owner@example.invalid"},"attendees":[{"displayName":"Guest"},{"email":"other@example.invalid"},{}],"status":"cancelled","created":"2026-10-01T09:30:00Z"},{"id":"all-day","summary":"Holiday","start":{"date":"2026-10-30"},"end":{"date":"2026-10-31"}},{"id":"missing"},{"id":"bad-date","summary":"Bad","start":{"date":"no"},"end":{"date":"no"}}]}"#
         let adapter = GCEventStoreAdapter(dependencies: .init(
             isAuthenticated: { authenticated },
             signIn: { signIns += 1; authenticated = true },
@@ -468,6 +468,12 @@ enum AppServiceScenarios {
         try context.equal(events.first?.organizer, "owner@example.invalid", "Organizer email fallback")
         try context.equal(events.first?.attendees, ["Guest", "other@example.invalid"], "Attendees parsed with fallback")
         try context.equal(events.first?.status, .canceled, "Cancelled Google event mapped")
+        try context.equal(
+            events.first?.creationDate,
+            ISO8601DateFormatter().date(from: "2026-10-01T09:30:00Z"),
+            "Google created field maps to the creation date"
+        )
+        try context.expect(events[1].creationDate == nil, "Event without created keeps no creation date")
         try context.expect(events[1].isAllDay, "Date-only events are all day")
         try context.equal(events[2].calendar.id, "unknown", "Unknown calendar gets fallback metadata")
         try context.expect(events.first?.meetingLink != nil, "Conference link detected")

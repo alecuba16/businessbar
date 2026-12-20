@@ -238,6 +238,12 @@ final class GCEventStoreAdapter: EventStoreProtocol {
                 ?? recurringEventID.flatMap { _ in startDate }
             let isRecurring = recurringEventID != nil
 
+            // "created" is on the event resource for both standalone events
+            // and expanded instances. An instance inherits the series
+            // creation, which is what recency needs: an occurrence of a
+            // series created months ago is not a new event.
+            let creationDate = (item["created"] as? String).flatMap { isoFull.date(from: $0) }
+
             return CalendarEvent(
                 id: id,
                 title: title,
@@ -253,7 +259,8 @@ final class GCEventStoreAdapter: EventStoreProtocol {
                 status: status,
                 myRSVPStatus: rsvpStatus,
                 occurrenceDate: originalStartTime,
-                isRecurring: isRecurring
+                isRecurring: isRecurring,
+                creationDate: creationDate
             )
         }
     }

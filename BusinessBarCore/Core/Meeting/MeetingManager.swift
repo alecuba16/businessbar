@@ -14,10 +14,11 @@ public final class MeetingManager: ObservableObject {
     /// the RSVP panel. Events that already ended are excluded: a pending
     /// status on a past invitation is stale bookkeeping, not a question.
     @Published public private(set) var pendingRSVPEvents: [CalendarEvent] = []
-    /// Events first observed within the last 24 h, newest first, minus rows
-    /// the user marked as read. Drives the menu's recently-added region.
-    /// Session memory only: it starts empty on launch and empties when the
-    /// calendar feature turns off.
+    /// Events the source calendar reports as created within the recent
+    /// window, newest creation first, minus rows the user marked as read.
+    /// Drives the menu's recently-added region. Derived, not remembered:
+    /// the region is recomputed from creation dates on every refresh, so a
+    /// restart cannot resurrect a months-old event as "recently added".
     @Published public private(set) var recentEvents: [CalendarEvent] = []
     /// Already-seen events whose start or end moved in the latest refresh.
     /// Drives the orange "N!" status-bar badge and the menu's changed-times
@@ -49,15 +50,17 @@ public final class MeetingManager: ObservableObject {
     /// periodic tick to detect midnight rollover and trigger a full refresh
     /// so the fetch window advances to the new day.
     private var lastFetchDayStart: Date?
-    /// IDs of events already seen in a previous fetch. First-seen events
-    /// feed the new-event confirmation notification. Survives refreshes,
-    /// resets when the calendar feature turns off so a later re-enable does
-    /// not replay the whole day as "new".
-    private var seenEventIDs = Set<String>()
-    /// When each event was first observed, for the recently-added region.
-    /// Same lifecycle as `seenEventIDs`: cleared with the feature toggle and
-    /// session-only, so a restart restarts the list as the UI states.
-    private var firstSeenAt = [String: Date]()
+    /// Occurrences already announced as new, keyed like `changeKey` so one
+    /// occurrence of a recurring series is announced once, mapped to the
+    /// creation date the announcement was based on. The creation date is
+    /// what lets the set prune itself: once an entry is older than the
+    /// recent window it can never be announced again, so it can go.
+    ///
+    /// This is persisted, unlike the other memories here. An in-memory set
+    /// reset on every launch, so each restart re-announced whatever creation
+    /// window the app still covered. Entries outlive launches for the same
+    /// window length and then expire with it.
+    private var announcedNewEventIDs = [String: Date]()
     /// Last fetched events covering the whole horizon, before the agenda
     /// display cut. The read-row recompute runs on the full window because
     /// a recent row can sit on a day the agenda does not list. Notification
@@ -69,7 +72,7 @@ public final class MeetingManager: ObservableObject {
     /// Keyed by occurrence, not by event id: occurrences of one recurring
     /// series share the id in both backends, so id alone would collapse
     /// them and every fetch would report a phantom change. Same lifecycle
-    /// as `seenEventIDs`: a first-seen occurrence never counts as changed,
+    /// as `lastSeenWindows`: a first-seen occurrence never counts as changed,
     /// only a later shift of its start or end does.
     private var lastSeenWindows = [String: (start: Date, end: Date)]()
     private var lastFeatureState: Bool {
@@ -84,8 +87,6 @@ public final class MeetingManager: ObservableObject {
                 dismissedEventIDs.removeAll()
                 acknowledgedChangeWindows.removeAll()
                 readRecentEventIDs.removeAll()
-                seenEventIDs.removeAll()
-                firstSeenAt.removeAll()
                 lastSeenWindows.removeAll()
                 horizonEvents = []
                 lastFetchDayStart = nil
@@ -134,6 +135,7 @@ public final class MeetingManager: ObservableObject {
         self.notificationCenter = notificationCenter
         self.nowProvider = nowProvider
         self.lastFeatureState = defaults.object(forKey: Constants.Defaults.featureCalendar) as? Bool ?? true
+        self.announcedNewEventIDs = Self.loadAnnouncedNewIDs(from: defaults)
 
         setupEventStoreObserver()
         setupPreferencesObserver()
@@ -220,13 +222,20 @@ public final class MeetingManager: ObservableObject {
             )
             fetchedEvents.sort { $0.startDate < $1.startDate }
 
-            let newlySeenEvents = fetchedEvents.filter { !seenEventIDs.contains($0.id) }
-            for event in fetchedEvents {
-                seenEventIDs.insert(event.id)
-                if firstSeenAt[event.id] == nil {
-                    firstSeenAt[event.id] = now
-                }
+            // New means created recently, not fetched for the first time.
+            // The window is the same one the menu region uses, so a row can
+            // never be announced without also appearing there. Polling the
+            // same window again finds the occurrence already announced and
+            // stays silent; a launch no longer replays the horizon.
+            let recentWindow = recentEventsWindow
+            let newlySeenEvents = fetchedEvents.filter { event in
+                EventDisplayPlanner.isRecentlyCreated(event, now: now, window: recentWindow)
+                    && announcedNewEventIDs[Self.changeKey(event)] == nil
             }
+            for event in newlySeenEvents {
+                announcedNewEventIDs[Self.changeKey(event)] = event.creationDate ?? now
+            }
+            pruneAnnouncedNewIDs(olderThan: now.addingTimeInterval(-recentWindow))
 
             // Time-change detection compares against the previous fetch's
             // window. First-seen occurrences have no memory yet, so they
@@ -242,10 +251,9 @@ public final class MeetingManager: ObservableObject {
             // the event leaves the region.
             let recentRegionEventIDs = Set(
                 EventDisplayPlanner.recentEvents(
-                    firstSeen: firstSeenAt,
                     from: fetchedEvents.filter { !readRecentEventIDs.contains($0.id) },
                     now: now,
-                    window: recentEventsWindow,
+                    window: recentWindow,
                     limit: recentEventsLimit
                 ).map(\.id)
             )
@@ -275,10 +283,9 @@ public final class MeetingManager: ObservableObject {
             timeChangedEvents = changedTimeEvents
 
             recentEvents = EventDisplayPlanner.recentEvents(
-                firstSeen: firstSeenAt,
                 from: fetchedEvents.filter { !readRecentEventIDs.contains($0.id) },
                 now: now,
-                window: recentEventsWindow,
+                window: recentWindow,
                 limit: recentEventsLimit
             )
 
@@ -399,7 +406,6 @@ public final class MeetingManager: ObservableObject {
             dismissEvent(eventID)
         }
         recentEvents = EventDisplayPlanner.recentEvents(
-            firstSeen: firstSeenAt,
             from: horizonEvents.filter { !dismissedEventIDs.contains($0.id) && !readRecentEventIDs.contains($0.id) },
             now: nowProvider(),
             window: recentEventsWindow,
@@ -415,7 +421,6 @@ public final class MeetingManager: ObservableObject {
     public func markRecentAsRead(_ eventID: String) {
         readRecentEventIDs.insert(eventID)
         recentEvents = EventDisplayPlanner.recentEvents(
-            firstSeen: firstSeenAt,
             from: horizonEvents.filter { !readRecentEventIDs.contains($0.id) },
             now: nowProvider(),
             window: recentEventsWindow,
@@ -490,6 +495,34 @@ public final class MeetingManager: ObservableObject {
     private func pruneReadRecentIDs(keeping fetchedEvents: [CalendarEvent]) {
         let currentIDs = Set(fetchedEvents.map { $0.id })
         readRecentEventIDs = readRecentEventIDs.intersection(currentIDs)
+    }
+
+    /// Drops announced-new entries whose creation date fell out of the recent
+    /// window, then persists the remaining set. Pruning by creation date
+    /// rather than by fetched IDs keeps the memory bounded without forgetting
+    /// an event the window still covers, and the on-disk copy keeps a restart
+    /// from replaying those announcements.
+    private func pruneAnnouncedNewIDs(olderThan cutoff: Date) {
+        let before = announcedNewEventIDs
+        announcedNewEventIDs = announcedNewEventIDs.filter { $0.value >= cutoff }
+        // Refreshes run on a timer, so writing the same set every poll would
+        // churn the defaults store for nothing.
+        guard announcedNewEventIDs != before else { return }
+        let encodable = announcedNewEventIDs.mapValues { $0.timeIntervalSince1970 }
+        guard let data = try? JSONEncoder().encode(encodable) else { return }
+        defaults.set(data, forKey: Constants.Defaults.announcedNewEvents)
+    }
+
+    /// Reads the persisted announced-new memory back at init. A missing or
+    /// unreadable value is the empty set: the worst case is one extra
+    /// announcement for an event created inside the current window, never a
+    /// replay of the whole horizon, because creation dates still gate it.
+    private static func loadAnnouncedNewIDs(from defaults: UserDefaults) -> [String: Date] {
+        guard let data = defaults.data(forKey: Constants.Defaults.announcedNewEvents),
+              let stored = try? JSONDecoder().decode([String: Double].self, from: data) else {
+            return [:]
+        }
+        return stored.mapValues { Date(timeIntervalSince1970: $0) }
     }
 
     private func getSelectedCalendarIDs() -> [String] {

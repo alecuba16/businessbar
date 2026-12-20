@@ -6,9 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
-
 ### Fixed
 - Events spanning several days, like a full-day event or a block running past midnight, now appear in the upcoming list. They used to show in the menu bar with no matching row: the bar accepted any event starting before the agenda end, while the list bucketed events strictly by start day, so an event that began before today fell in neither the Today nor the Tomorrow section. Both now share one agenda rule, which counts an event as part of a day when it is live during that day, and an event appears under only one day so it never looks like two. Events that already ended stay out
+- The Recently added menu section and the new-event notification now go by when the event was created in its calendar, not by when BusinessBar happened to fetch it. The old rule used an in-session first-seen timestamp over a fetch window that reaches a week ahead, so a cold start treated the whole window as new: events added weeks earlier showed as recently added on every launch, and each restart re-announced them. An event's creation date comes from EventKit's creation date and Google's created field, and a recurring occurrence inherits the creation of its series, so a daily series cannot present itself as a new event every day. Events a backend reports without a creation date are never listed there, because guessing from fetch history is the behaviour this fixes. The announcement memory is persisted now and expires with the same creation window, so it survives restarts instead of resetting, and the preference that scopes the section is relabelled from "First seen within" to "Created within"
 
 ## [1.8.8] - 2026-12-16
 ### Fixed
