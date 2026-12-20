@@ -5,7 +5,7 @@ All notable changes to BusinessBar will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.8.10] - 2026-12-20
 ### Fixed
 - A command can no longer lose its output. The exit callback snapshotted the output buffer while the pipe reader still had bytes in flight, so a fast command that finished before the run loop turned reported nothing, which showed up as an empty result for a command that clearly printed. The pipes are now read on their own queue and drained before the exit result is built
 
