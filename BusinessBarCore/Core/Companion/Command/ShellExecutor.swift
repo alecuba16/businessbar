@@ -20,6 +20,11 @@ public final class OutputRingBuffer: @unchecked Sendable {
     /// `yes` flood cannot wedge the app.
     public let killCeiling: Int
 
+    /// Drains the pipes into this buffer and returns. Set by `spawn`; fired
+    /// from the termination handler so a snapshot taken at exit cannot miss
+    /// bytes the reader had not delivered yet.
+    var drain: (@Sendable () -> Void)?
+
     public convenience init(headCap: Int = 2_048, tailCap: Int = 30_720, killCeiling: Int = 5_242_880) {
         self.init(headCap: headCap, tailCap: tailCap, killCeiling: killCeiling, now: { Date() })
     }
@@ -191,18 +196,25 @@ public enum ShellExecutor: Sendable {
         process.standardError = stderrPipe
 
         let buffer = OutputRingBuffer()
-        let attach = { (pipe: Pipe) in
-            pipe.fileHandleForReading.readabilityHandler = { handle in
-                let data = handle.availableData
-                if data.isEmpty {
-                    handle.readabilityHandler = nil
-                    return
+        // Blocking reads on a private queue, not readabilityHandler: the
+        // handler runs on a runloop, so a child that exits before the loop
+        // turns leaves its bytes unread and the exit snapshot empty
+        // (measured as a lost echo line on CI). EOF ends each read.
+        let readers = DispatchGroup()
+        for pipe in [stdoutPipe, stderrPipe] {
+            readers.enter()
+            DispatchQueue.global(qos: .utility).async {
+                defer { readers.leave() }
+                while true {
+                    let data = pipe.fileHandleForReading.availableData
+                    if data.isEmpty { return }
+                    buffer.append(data)
                 }
-                buffer.append(data)
             }
         }
-        attach(stdoutPipe)
-        attach(stderrPipe)
+        // A process that has exited normally has closed its pipes, so the
+        // drain returns without waiting on a still-running child.
+        buffer.drain = { _ = readers.wait(timeout: .now() + 2) }
 
         do {
             try process.run()

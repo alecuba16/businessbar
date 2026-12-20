@@ -5,6 +5,10 @@ All notable changes to BusinessBar will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Fixed
+- A command can no longer lose its output. The exit callback snapshotted the output buffer while the pipe reader still had bytes in flight, so a fast command that finished before the run loop turned reported nothing, which showed up as an empty result for a command that clearly printed. The pipes are now read on their own queue and drained before the exit result is built
+
 ## [1.8.9] - 2026-12-20
 ### Added
 - The unit suite runs without Xcode: `make test-clt` builds the same test sources against a vendored XCTest shim and a generated runner, so a CLT-only machine reports a real pass or fail instead of failing to compile the target

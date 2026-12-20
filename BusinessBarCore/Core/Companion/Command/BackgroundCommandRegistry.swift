@@ -302,7 +302,12 @@ public actor BackgroundCommandRegistry {
 
     private func installTerminationHandler(_ entry: Entry) {
         let handle = entry.handle
+        let buffer = entry.buffer
         entry.process.onTermination { [weak self] code in
+            // Drain the pipes first: the exit callback snapshots the buffer,
+            // and a fast child can be reaped before the reader stored its
+            // final bytes (CI lost an echo line this way).
+            buffer.drain?()
             Task { await self?.handleExited(handle, code: code) }
         }
     }
