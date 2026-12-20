@@ -34,6 +34,25 @@ public enum EventDisplayPlanner {
         }
     }
 
+    /// Whether an event belongs on the agenda for a day starting at
+    /// `dayStart`. Two ways in: it starts during that day, or it already
+    /// started and is still running. The second case is what a multi-day
+    /// event needs: a full-day event that began yesterday, or an overnight
+    /// block, is still today's business.
+    ///
+    /// Both the status-bar pick and the menu sections read this one rule.
+    /// They used to disagree: the pick took every event starting before the
+    /// agenda end, while the menu bucketed only events starting inside the
+    /// day, so an event spanning days showed in the menu bar and vanished
+    /// from the list.
+    public static func isOnAgenda(
+        _ event: CalendarEvent,
+        dayStart: Date,
+        dayEnd: Date
+    ) -> Bool {
+        event.startDate < dayEnd && event.endDate > dayStart
+    }
+
     /// First non-dismissed event that has not ended yet.
     public static func nextEvent(
         from events: [CalendarEvent],

@@ -287,12 +287,19 @@ public final class MeetingManager: ObservableObject {
             // toggle is on. Everything else the wide fetch feeds (recently
             // added, changed times, invites, notifications) works on the
             // whole horizon.
+            let agendaStart = Calendar.current.startOfDay(for: now)
             let agendaEnd = Calendar.current.date(
                 byAdding: .day,
                 value: showTomorrow ? 2 : 1,
-                to: Calendar.current.startOfDay(for: now)
+                to: agendaStart
             )!
-            let agendaEvents = fetchedEvents.filter { $0.startDate < agendaEnd }
+            // Same rule the menu sections bucket by, so the status-bar pick and
+            // the list can never disagree about which day an event belongs to.
+            // A multi-day event that began before this window stays on the
+            // agenda instead of showing in the bar and missing from the menu.
+            let agendaEvents = fetchedEvents.filter {
+                EventDisplayPlanner.isOnAgenda($0, dayStart: agendaStart, dayEnd: agendaEnd)
+            }
 
             events = agendaEvents
             pendingRSVPEvents = EventDisplayPlanner.pendingInvites(from: fetchedEvents, now: now)

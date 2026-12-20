@@ -5,6 +5,11 @@ All notable changes to BusinessBar will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- Events spanning several days, like a full-day event or a block running past midnight, now appear in the upcoming list. They used to show in the menu bar with no matching row: the bar accepted any event starting before the agenda end, while the list bucketed events strictly by start day, so an event that began before today fell in neither the Today nor the Tomorrow section. Both now share one agenda rule, which counts an event as part of a day when it is live during that day, and an event appears under only one day so it never looks like two. Events that already ended stay out
+
 ## [1.8.8] - 2026-12-16
 ### Fixed
 - Badge count toasts no longer steal focus or intercept mouse clicks

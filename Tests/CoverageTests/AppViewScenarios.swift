@@ -685,6 +685,47 @@ enum AppViewScenarios {
         try context.expect(build(events: [tomorrow]).items.contains(where: { $0.title.contains("Tomorrow fixture") }), "Tomorrow setting includes next-day event")
         defaults.set(false, forKey: Constants.Defaults.showTomorrowEvents)
         try context.expect(build(events: [tomorrow]).item(withTitle: "No upcoming events") != nil, "Tomorrow setting hides next-day event")
+
+        // Multi-day events must appear under the day they are live on, not
+        // vanish because they started earlier. This is the reported bug: a
+        // full-day event spanning several days showed in the menu bar and was
+        // missing from the list below it, because the list bucketed by start
+        // day only.
+        let todayStart = Calendar.current.startOfDay(for: Date())
+        let spanning = CalendarEvent(
+            id: "spanning",
+            title: "Spanning fixture",
+            startDate: todayStart.addingTimeInterval(-2 * 24 * 3600),
+            endDate: todayStart.addingTimeInterval(24 * 3600),
+            location: nil, notes: nil, url: nil,
+            calendar: event.calendar, organizer: nil, attendees: [], isAllDay: true
+        )
+        defaults.set(true, forKey: Constants.Defaults.showTomorrowEvents)
+        let spanningMenu = build(events: [spanning])
+        try context.expect(spanningMenu.item(withTitle: "— Today —") != nil, "Multi-day event keeps the Today header")
+        try context.expect(
+            spanningMenu.items.contains { $0.title.contains("Spanning fixture") },
+            "Multi-day event that began earlier still lists under Today"
+        )
+        try context.expect(spanningMenu.item(withTitle: "No upcoming events") == nil, "Multi-day event suppresses the empty row")
+        // It belongs to today only: listing it under Tomorrow as well would
+        // make one event look like two.
+        let tomorrowHeaderIndex = spanningMenu.items.firstIndex { $0.title == "— Tomorrow —" }
+        if let tomorrowHeaderIndex {
+            let tomorrowRows = spanningMenu.items.dropFirst(tomorrowHeaderIndex + 1)
+            try context.expect(!tomorrowRows.contains { $0.title.contains("Spanning fixture") }, "Multi-day event is not duplicated under Tomorrow")
+        }
+        // An event that ended before today is not on the agenda at all.
+        let finished = CalendarEvent(
+            id: "finished",
+            title: "Finished fixture",
+            startDate: todayStart.addingTimeInterval(-3 * 24 * 3600),
+            endDate: todayStart.addingTimeInterval(-2 * 24 * 3600),
+            location: nil, notes: nil, url: nil,
+            calendar: event.calendar, organizer: nil, attendees: []
+        )
+        try context.expect(!build(events: [finished]).items.contains { $0.title.contains("Finished fixture") }, "Ended multi-day event stays off the agenda")
+
         let disabled = build(events: [event], showEvents: false, showNoSleep: false, companion: false)
         try context.expect(disabled.item(withTitle: "Calendar integration disabled") != nil && disabled.item(withTitle: "NoSleep disabled") != nil, "Feature-disabled menu states")
         try context.expect(disabled.item(withTitle: "Join Next Meeting") == nil && disabled.item(withTitle: "Toggle Companion Chat") == nil, "Disabled features omit actions")

@@ -156,6 +156,8 @@ enum CoreMeetingUtilitiesScenarios {
         catch { failures.append("recent bulk actions: \(error)") }
         do { try await recentAndTimeChangeOverlap(context) }
         catch { failures.append("recent and time-change overlap: \(error)") }
+        do { try await multiDayAgenda(context) }
+        catch { failures.append("multi-day agenda: \(error)") }
         do { try ekParticipantMapping(context) }
         catch { failures.append("participant mapping: \(error)") }
         do { try await ekRespond(context) }
@@ -193,6 +195,16 @@ enum CoreMeetingUtilitiesScenarios {
         let declined = event("declined", status: .canceled)
         try context.equal(EventDisplayPlanner.nextEvent(from: [ended, live], now: instant)?.id, "live", "End boundary is excluded")
         try context.expect(EventDisplayPlanner.nextEvent(from: [live], dismissedIDs: ["live"], now: instant) == nil, "Dismissal wins over ongoing event")
+        // Agenda membership spans days: an event that started before the day
+        // and is still running belongs to it, an ended one does not.
+        let dayStart = instant
+        let dayEnd = instant.addingTimeInterval(24 * 3600)
+        let spanning = CalendarEvent(id: "spanning", title: "spanning", startDate: instant.addingTimeInterval(-2 * 24 * 3600), endDate: instant.addingTimeInterval(3600), location: nil, notes: nil, url: nil, calendar: calendar, organizer: nil, attendees: [], isAllDay: true)
+        let endedBefore = CalendarEvent(id: "ended-before", title: "ended-before", startDate: instant.addingTimeInterval(-3 * 24 * 3600), endDate: instant.addingTimeInterval(-2 * 24 * 3600), location: nil, notes: nil, url: nil, calendar: calendar, organizer: nil, attendees: [])
+        let startsLater = CalendarEvent(id: "starts-later", title: "starts-later", startDate: instant.addingTimeInterval(48 * 3600), endDate: instant.addingTimeInterval(49 * 3600), location: nil, notes: nil, url: nil, calendar: calendar, organizer: nil, attendees: [])
+        try context.expect(EventDisplayPlanner.isOnAgenda(spanning, dayStart: dayStart, dayEnd: dayEnd), "Multi-day event that began earlier is on the agenda")
+        try context.expect(!EventDisplayPlanner.isOnAgenda(endedBefore, dayStart: dayStart, dayEnd: dayEnd), "Ended multi-day event is off the agenda")
+        try context.expect(!EventDisplayPlanner.isOnAgenda(startsLater, dayStart: dayStart, dayEnd: dayEnd), "Event starting after the day is off the agenda")
         try context.equal(EventDisplayPlanner.filter([live, declined], dismissedIDs: [], showDeclined: false).map(\.id), ["live"], "Declined events hidden")
         try context.equal(EventDisplayPlanner.filter([live, declined], dismissedIDs: ["live"], showDeclined: true).map(\.id), ["declined"], "Visibility does not restore dismissed event")
         let ownDecline = CalendarEvent(id: "own-decline", title: "own-decline", startDate: instant.addingTimeInterval(-60), endDate: instant.addingTimeInterval(600), location: nil, notes: nil, url: nil, calendar: calendar, organizer: "Boss", attendees: ["Boss"], myRSVPStatus: .declined)
@@ -790,6 +802,65 @@ enum CoreMeetingUtilitiesScenarios {
         await manager.refreshEvents()
         try context.equal(manager.events.map(\.id), [], "Dismiss all hides the events from the agenda")
         try context.equal(manager.recentEvents.map(\.id), [], "Dismissed rows cannot come back on refresh")
+    }
+
+    /// The reported bug: a full-day event spanning several days showed in the
+    /// menu bar and was missing from the upcoming list. The bar pick took every
+    /// event starting before the agenda end, while the list bucketed only by
+    /// start day, so a multi-day event began before today and matched neither
+    /// bucket. Both paths now read `EventDisplayPlanner.isOnAgenda`.
+    private static func multiDayAgenda(_ context: CoverageContext) async throws {
+        let defaults = try context.defaults("meeting-multiday-agenda")
+        defaults.set(true, forKey: Constants.Defaults.featureCalendar)
+        defaults.set(try JSONEncoder().encode([calendar.id]), forKey: Constants.Defaults.selectedCalendars)
+        let notifications = NotificationCenter()
+        let store = CoverageEventStore()
+        store.calendars = [calendar]
+        let manager = MeetingManager(eventStore: store, nowProvider: { instant }, defaults: defaults, notificationCenter: notifications)
+        await Task.yield()
+
+        let dayStart = Calendar.current.startOfDay(for: instant)
+        let spanning = CalendarEvent(
+            id: "spanning", title: "Spanning",
+            startDate: dayStart.addingTimeInterval(-2 * 24 * 3600),
+            endDate: dayStart.addingTimeInterval(20 * 3600),
+            location: nil, notes: nil, url: nil,
+            calendar: calendar, organizer: nil, attendees: [], isAllDay: true
+        )
+        let endedBefore = CalendarEvent(
+            id: "ended-before", title: "Ended",
+            startDate: dayStart.addingTimeInterval(-4 * 24 * 3600),
+            endDate: dayStart.addingTimeInterval(-3 * 24 * 3600),
+            location: nil, notes: nil, url: nil,
+            calendar: calendar, organizer: nil, attendees: []
+        )
+        store.events = [spanning, endedBefore]
+        await manager.refreshEvents()
+
+        // The pick exists, so the bar has something to show.
+        try context.equal(manager.nextEvent?.id, "spanning", "Multi-day event becomes the next event")
+        // The same event must be in the agenda list the menu renders, or the bar
+        // shows a title with no matching row: exactly the reported symptom.
+        try context.equal(manager.events.map(\.id), ["spanning"], "Agenda list carries the multi-day event the bar shows")
+        // An event that ended before today is neither picked nor listed.
+        try context.expect(!manager.events.contains { $0.id == "ended-before" }, "Ended multi-day event stays off the agenda")
+        try context.equal(manager.horizonEvents.map(\.id), ["ended-before", "spanning"], "Horizon cache still holds both fetched events in start order")
+
+        // An overnight block crossing midnight belongs to both days it is live
+        // on, so it lists under today even though it started yesterday evening.
+        // Started before today and still running now: the case that used to
+        // show in the bar with no matching menu row.
+        let overnight = CalendarEvent(
+            id: "overnight", title: "Overnight",
+            startDate: dayStart.addingTimeInterval(-4 * 3600),
+            endDate: instant.addingTimeInterval(3600),
+            location: nil, notes: nil, url: nil,
+            calendar: calendar, organizer: nil, attendees: []
+        )
+        store.events = [overnight]
+        await manager.refreshEvents()
+        try context.equal(manager.events.map(\.id), ["overnight"], "Overnight block stays on today's agenda")
+        try context.equal(manager.nextEvent?.id, "overnight", "Overnight block is the next event while running")
     }
 
     /// Overlap between the Recently added and Changed times regions: while
