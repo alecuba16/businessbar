@@ -318,12 +318,12 @@ enum AppCrashAcpScenarios {
 
         let home = try context.temporaryDirectory("shell-executor")
         let (echo, echoBuffer) = try ShellExecutor.spawn(argv: ["/bin/echo", "coverage-echo"], cwd: home.path)
+        // Drain before reading, like the registry's termination handler does:
+        // waiting for exit alone leaves a window where the reader has not
+        // stored the child's last bytes yet.
+        echo.terminationHandler = { _ in echoBuffer.drain?() }
         echo.waitUntilExit()
         try context.equal(echo.terminationStatus, 0, "Safe echo spawn exits cleanly")
-        for _ in 0..<200 {
-            if echoBuffer.snapshot.contains("coverage-echo") { break }
-            usleep(10_000)
-        }
         try context.expect(echoBuffer.snapshot.contains("coverage-echo"), "Captured stdout reaches the ring buffer")
 
         do {
