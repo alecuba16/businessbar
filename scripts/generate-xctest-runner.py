@@ -4,7 +4,7 @@
 XCTest's discovery lives in the framework that CLT does not ship, and async or
 throwing test methods cannot be called through the ObjC runtime, so the runner
 is generated as ordinary Swift calls: those are type-checked by the compiler,
-which is what makes `try? await` and actor isolation work.
+which is what makes `await`, thrown-error handling and actor isolation work.
 
 Every `final class X: XCTestCase` and each of its `test*` methods is picked up
 from the sources, so adding a test needs no edit here.

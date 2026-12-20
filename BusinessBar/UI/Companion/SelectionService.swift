@@ -111,12 +111,8 @@ public final class SelectionService: @unchecked Sendable {
 
     static func currentFrontmostApplication() -> FrontmostApplication? {
         if let frontmostApplicationOverride { return frontmostApplicationOverride() }
-        // A scenario run is never frontmost, so the real answer is the user's
-        // own app. Three call sites would then act on it: the clipboard guard
-        // would compare against a foreign bundle, the Chromium wake would set
-        // AXEnhancedUserInterface on the user's browser, and the menu walk
-        // would press Edit > Copy in it. Scenarios install the seam when they
-        // need a frontmost app, so nil here is the honest answer.
+        // A test run can only ever name the user's app here, which three
+        // callers would then modify. Scenarios inject one instead.
         guard TestRuntime.allowsForeignAppAccess else { return nil }
         guard let app = NSWorkspace.shared.frontmostApplication else { return nil }
         return FrontmostApplication(

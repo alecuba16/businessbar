@@ -13,12 +13,8 @@ set -euo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$repo"
 
-# Private build directory, deliberately outside the repo. Two things break if
-# this builds into .build: the gate aborts with "original app binary changed
-# during coverage execution" when the objects it is instrumenting get
-# rewritten, and scripts/run-coverage-scenarios.sh refuses to run when it finds
-# more than one debug BusinessBar link file list. Kept between runs so the
-# rebuild stays incremental.
+# Outside the repo on purpose: building into .build makes the coverage gate fail
+# ("original app binary changed") and adds a second debug link file list.
 build_root="${BUSINESSBAR_UNIT_BUILD_DIR:-${TMPDIR:-/tmp}/businessbar-unit-clt-build}"
 
 filter=""

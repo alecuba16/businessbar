@@ -530,12 +530,8 @@ enum AppChatScenarios {
     }
 
     static func selectionService(_ context: CoverageContext) async throws {
-        // Real service, but the keystroke poster is overridden: when the
-        // process is AX-trusted (measured true on GitHub runners) and the AX
-        // read finds no selection, the service falls back to the clipboard
-        // path, which posts Cmd+C into whatever app the user has focused.
-        // That must never happen from a test run, so the poster answers false
-        // and the scenario asserts the explicit-error contract instead.
+        // Posters overridden: on an AX-trusted host the clipboard fallback
+        // would post Cmd+C into the user's focused app.
         let service = SelectionService()
         service.copyPosterOverride = { false }
         service.pastePosterOverride = { false }
@@ -695,4 +691,3 @@ private final class OverlayRecordingSink: OverlaySelectionSink {
         return true
     }
 }
-

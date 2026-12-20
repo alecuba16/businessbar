@@ -9,19 +9,14 @@ enum TestRuntime {
         ProcessInfo.processInfo.environment["BUSINESSBAR_COVERAGE_HOME"] != nil
     }
 
-    /// Synthetic key events are posted at the annotated session tap, which
-    /// delivers them to whatever the user has focused, not to this process.
-    /// A test run must never do that: the scenario harness stays
-    /// `.prohibited`, so the events would land in the user's frontmost app.
-    /// Poster bodies keep their return contract under test, minus the post.
+    /// Keystrokes post at the session tap, landing in the user's app, never in
+    /// this one. Poster bodies keep their return contract, minus the post.
     static var allowsSyntheticInput: Bool {
         !isCoverageScenarioRun
     }
 
-    /// Same reasoning for the real frontmost-app lookup: inside a scenario
-    /// run it can only name some other application, which several production
-    /// paths then modify (AX wake, Edit > Copy press). Scenarios that need a
-    /// frontmost app inject one.
+    /// Inside a test run the frontmost lookup only ever names some other app,
+    /// which production paths then modify (AX wake, Edit > Copy press).
     static var allowsForeignAppAccess: Bool {
         !isCoverageScenarioRun
     }

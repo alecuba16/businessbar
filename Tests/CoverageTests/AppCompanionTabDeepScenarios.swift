@@ -219,14 +219,8 @@ private final class StubModelsServer: @unchecked Sendable {
         }
     }
 
-    /// Async bind wait. RunLoop.main.run(until:) exits instantly with no
-    /// sources attached, so a runloop spin measured 2000 iterations in
-    /// 0.4ms and gave the listener no time at all; Task.sleep yields real
-    /// wall-clock time to the listener queue.
-    ///
-    /// Polls the listener state, not the port: the port was the symptom, so
-    /// a bind failure showed up as a bare timeout with the Network framework
-    /// error discarded. The state carries it.
+    /// Async bind wait; Task.sleep yields real time, a runloop spin did not.
+    /// Polls the listener state, not the port, so a bind error survives.
     func waitUntilBound() async throws {
         for _ in 0..<300 {
             switch listener.state {

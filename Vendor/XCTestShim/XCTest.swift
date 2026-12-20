@@ -1,14 +1,5 @@
-// Minimal XCTest-compatible module for Command Line Tools builds.
-//
-// XCTest.framework ships only with full Xcode, so `swift test` cannot even
-// compile the unit-test target on a CLT-only machine (see DEVELOPMENT.md).
-// This module supplies the API surface that Tests/BusinessBarTests uses, with
-// assertions that record failures instead of aborting, so the suite runs as a
-// plain executable and reports a truthful pass/fail.
-//
-// Scope: the assert family, test-case base class, and teardown blocks. Test
-// discovery is NOT a module concern: an explicit runner calls each method,
-// because XCTest's own discovery lives in the framework being replaced.
+// XCTest API surface for CLT-only builds, where XCTest.framework is missing.
+// Assertions record failures instead of aborting; a generated runner discovers.
 @_exported import Foundation
 
 /// Failures recorded during a run. Thread-safe because tests may assert from
