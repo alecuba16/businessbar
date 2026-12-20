@@ -46,7 +46,12 @@ jobs:
       # runner script's own override gets the CI budget explicitly.
       env:
         BUSINESSBAR_COVERAGE_TIMEOUT_SECONDS: '2400'
-      run: bash scripts/test-coverage.sh --with-xctest --output-dir "$COVERAGE_OUTPUT"
+      # No --with-xctest: the unit suite runs through the vendored XCTest shim,
+      # so CI exercises the same path a CLT-only machine uses instead of the
+      # Xcode-only one.
+      run: |
+        bash scripts/test-unit-clt.sh
+        bash scripts/test-coverage.sh --output-dir "$COVERAGE_OUTPUT"
 
     - name: Upload coverage evidence
       if: always()
