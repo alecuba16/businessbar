@@ -52,10 +52,28 @@ but only briefly (a workflow run, a temporary install, or a borrowed Mac).
 If Apple ships the plugins inside CLT itself, the build helper goes silent
 on its own and the stash becomes unnecessary.
 
-Limitation: running the XCTest suite still needs full Xcode: XCTest.framework
-is also Xcode-only. Under CLT, `make test` fails to compile the suite:
-swiftc cannot resolve the XCTest module at build time, so the tests never
-launch at all.
+Running the unit suite needs no Xcode either: `make test-clt` builds the tests
+against a vendored XCTest shim and runs every test method.
+
+`swift test` itself still needs Xcode, because XCTest.framework is Xcode-only
+and swift-testing ships only with Xcode 16 and later toolchains. The suite in
+`Tests/BusinessBarTests` is plain XCTest, so the repo supplies the missing
+piece instead of the toolchain:
+
+- `Vendor/XCTestShim/XCTest.swift` provides the XCTest API surface this suite
+  uses (assert family, `XCTestCase`, teardown blocks) with assertions that
+  record failures rather than abort, so one run reports every failure.
+- `scripts/generate-xctest-runner.py` scans the test sources and emits an
+  explicit runner calling each `test*` method. Generated calls are ordinary
+  Swift, which is what lets the compiler type-check async, throwing and
+  `@MainActor` tests; the ObjC runtime cannot invoke those.
+- `scripts/test-unit-clt.sh` compiles the shim as an `XCTest` module, links it
+  with the un-instrumented `BusinessBarCore` object, and runs the result.
+
+The scaled-down shim reproduces assertions, not XCTest's own reporting,
+parallelism or `measure` blocks, so `swift test` on a machine with Xcode stays
+the reference run. What it guarantees here is that the same test sources
+compile and their assertions pass, with a non-zero exit on any failure.
 
 The chat markdown regression check runs with CLT alone:
 `bash scripts/test-chat-markdown.sh`. It compiles the production renderer

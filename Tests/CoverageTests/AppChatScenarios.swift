@@ -530,15 +530,16 @@ enum AppChatScenarios {
     }
 
     static func selectionService(_ context: CoverageContext) async throws {
-        // Real service, untrusted process: the only safe path is the explicit
-        // permission failure. Everything else posts synthetic keyboard events
-        // or touches the real pasteboard, which the fixture process must not
-        // do; a boundary seam is proposed for wave B review.
-        // CI runners can answer AXIsProcessTrusted true (measured: GitHub
-        // macos runner), in which case the capture proceeds and fails with
-        // captureFailed instead. Both are the explicit-error contract this
-        // scenario checks; the success branch stays for a trusted host.
+        // Real service, but the keystroke poster is overridden: when the
+        // process is AX-trusted (measured true on GitHub runners) and the AX
+        // read finds no selection, the service falls back to the clipboard
+        // path, which posts Cmd+C into whatever app the user has focused.
+        // That must never happen from a test run, so the poster answers false
+        // and the scenario asserts the explicit-error contract instead.
         let service = SelectionService()
+        service.copyPosterOverride = { false }
+        service.pastePosterOverride = { false }
+        service.menuCopyTriggerOverride = { false }
         let result = await service.captureSelectedText()
         switch result {
         case .failure(let error):
@@ -694,5 +695,4 @@ private final class OverlayRecordingSink: OverlaySelectionSink {
         return true
     }
 }
-
 

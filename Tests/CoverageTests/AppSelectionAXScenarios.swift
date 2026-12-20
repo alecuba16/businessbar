@@ -326,9 +326,11 @@ enum AppSelectionAXScenarios {
         try context.expect(!hopReplace, "Hop-limit replace fails through every AX path and the declined paste")
 
         // --- Real poster bodies: with the seams cleared, simulateCopy and
-        // triggerMenuCopyAction run for real. The harness is .prohibited and
-        // has no Edit menu, so both return without posting anything the
-        // user's session would see, and capture fails.
+        // triggerMenuCopyAction run for real. TestRuntime stops both at the
+        // post, because a synthetic Cmd+C carries to whatever app the user
+        // has focused, not to this .prohibited harness. The bodies keep their
+        // return contract, so capture still reaches the clipboard poll and
+        // fails on it.
         service.copyPosterOverride = nil
         service.menuCopyTriggerOverride = nil
         let realPostCapture = await service.captureSelectedText()
@@ -337,8 +339,8 @@ enum AppSelectionAXScenarios {
             "Real poster path completes without a fixture app to copy from"
         )
 
-        // The real simulatePaste body posts Cmd+V at the harness itself,
-        // which has no key window to receive it.
+        // The real simulatePaste body is likewise stopped before the post and
+        // reports success, which is the contract replace relies on.
         service.focusedElementOverride = { nil }
         service.pastePosterOverride = nil
         let realPasteReplace = await service.replaceSelection(with: "pasted")
@@ -519,15 +521,15 @@ enum AppSelectionAXScenarios {
             "Cut-only Edit menu ends the walk with no Copy to press"
         )
 
-        // Frontmost fallthrough: no seams installed, the real workspace
-        // lookup runs and answers the harness itself, which the clipboard
-        // guard rejects as the app's own bundle.
+        // Frontmost fallthrough: no seams installed, the guard answers nil
+        // instead of naming the user's app, so the clipboard path returns
+        // before touching the real pasteboard.
         AXScripter.clear()
         SelectionService.frontmostApplicationOverride = nil
         let selfFrontCapture = await service.captureSelectedText()
         try context.expect(
             { if case .failure = selfFrontCapture { return true }; return false }(),
-            "Own-app frontmost falls out of the clipboard path"
+            "Frontmost lookup stays out of the user's session"
         )
 
         // Systemwide lookup that succeeds with no focused element: the

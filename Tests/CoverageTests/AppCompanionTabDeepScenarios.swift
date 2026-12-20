@@ -223,13 +223,25 @@ private final class StubModelsServer: @unchecked Sendable {
     /// sources attached, so a runloop spin measured 2000 iterations in
     /// 0.4ms and gave the listener no time at all; Task.sleep yields real
     /// wall-clock time to the listener queue.
+    ///
+    /// Polls the listener state, not the port: the port was the symptom, so
+    /// a bind failure showed up as a bare timeout with the Network framework
+    /// error discarded. The state carries it.
     func waitUntilBound() async throws {
         for _ in 0..<300 {
-            if (listener.port?.rawValue ?? 0) != 0 { return }
-            try await Task.sleep(nanoseconds: 10_000_000)
+            switch listener.state {
+            case .ready: return
+            case .failed(let error):
+                listener.cancel()
+                throw CoverageContext.Failure(description: "Stub server failed to bind: \(error)")
+            default:
+                try await Task.sleep(nanoseconds: 10_000_000)
+            }
         }
         listener.cancel()
-        throw CoverageContext.Failure(description: "Stub server failed to bind (port stayed 0 for 3s)")
+        throw CoverageContext.Failure(
+            description: "Stub server did not become ready in 3s (state: \(listener.state))"
+        )
     }
 
     var port: UInt16 { listener.port?.rawValue ?? 0 }
