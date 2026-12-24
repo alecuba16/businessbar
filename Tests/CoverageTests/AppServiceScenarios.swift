@@ -1273,8 +1273,8 @@ private extension AppServiceScenarios {
         NSApp.delegate = delegate
         try context.expect(AppDelegate.sharedMeetingManager() === fixture.meeting, "Shared manager accessor finds the delegate's manager")
 
-        // Shared panel against the swapped delegate: the live effects read
-        // the shared manager, and the last answer dismisses through onFinish.
+        // Inline answer against the swapped delegate: the live responder
+        // reads the shared manager, and a manager-less delegate fails closed.
         let panelInvite = CalendarEvent(
             id: "panel-invite", title: "Panel invite",
             startDate: fixture.now.addingTimeInterval(3600), endDate: fixture.now.addingTimeInterval(7200),
@@ -1283,31 +1283,35 @@ private extension AppServiceScenarios {
         )
         fixture.store.events = [panelInvite]
         await fixture.meeting.refreshEvents()
-        RSVPPanelController.shared.present()
-        let sharedStore = RSVPPanelController.shared.storeForCoverage
-        try context.expect(RSVPPanelController.shared.panelForCoverage != nil, "Shared panel materializes on present")
-        try context.equal(sharedStore.current?.id, "panel-invite", "Shared panel lists the pending invite")
+        var liveResponses: [(String, CalendarEvent.RSVPStatus)] = []
+        var liveOpens: [String] = []
+        var liveToasts = 0
+        let liveResponder = InviteResponder(effects: .init(
+            respond: { event, status in
+                liveResponses.append((event.id, status))
+                guard let manager = AppDelegate.sharedMeetingManager() else { return false }
+                return await manager.respond(to: event, status: status)
+            },
+            openInCalendar: { liveOpens.append($0.id) },
+            failureMessage: { liveToasts += 1 }
+        ))
         NSApp.delegate = previousDelegate
-        sharedStore.answer(.accepted)
+        liveResponder.answer(panelInvite, .accepted)
         for _ in 0..<100 {
-            if sharedStore.lastError != nil { break }
+            if liveToasts > 0 { break }
             await settleRSVP()
         }
-        try context.expect(sharedStore.lastError != nil, "Answer without a live manager surfaces the failure")
+        try context.expect(liveToasts == 1 && liveOpens == ["panel-invite"], "Answer without a live manager falls back to the calendar")
         NSApp.delegate = delegate
         fixture.store.respondResult = true
-        sharedStore.answer(.accepted)
+        liveResponder.answer(panelInvite, .accepted)
         for _ in 0..<100 {
             if fixture.store.receivedRSVPs.count >= 3 { break }
             await settleRSVP()
         }
-        try context.equal(fixture.store.receivedRSVPs.last?.0, "panel-invite", "Shared panel answer routes to the manager")
-        try context.expect(fixture.store.receivedRSVPs.count == 3, "Panel answers join the earlier notification answers")
-        for _ in 0..<100 {
-            if RSVPPanelController.shared.panelForCoverage?.isVisible == false { break }
-            await settleRSVP()
-        }
-        try context.expect(RSVPPanelController.shared.panelForCoverage?.isVisible == false, "Last answer closes the shared panel")
+        try context.equal(fixture.store.receivedRSVPs.last?.0, "panel-invite", "Inline answer routes to the manager")
+        try context.expect(fixture.store.receivedRSVPs.count == 3, "Inline answers join the earlier notification answers")
+        try context.expect(liveResponses.map(\.0) == ["panel-invite", "panel-invite"], "Inline responder records every answer")
         NSApp.delegate = previousDelegate
 
         let reply = NSAppleEventDescriptor.null()

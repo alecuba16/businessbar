@@ -5,16 +5,17 @@ import Foundation
 import UserNotifications
 @testable import BusinessBar
 
-/// RSVP surface scenarios: status-bar pending badge, invitations menu
-/// section, the iterate panel, and the AppDelegate routing that wires
-/// notification answers back into the meeting manager.
+/// RSVP surface scenarios: status-bar pending badge, the invitations menu
+/// section with its inline answer submenu, the calendar fallback when a
+/// backend cannot write, and the AppDelegate routing that wires notification
+/// answers back into the meeting manager.
 @MainActor
 enum AppRSVPScenarios {
     static func run(_ context: CoverageContext) async throws {
         var failures: [String] = []
         await run("rsvp badge", failures: &failures) { try await statusBadge(context) }
         await run("time badge", failures: &failures) { try await timeChangeBadge(context) }
-        await run("rsvp panel", failures: &failures) { try await panel(context) }
+        await run("invite answers", failures: &failures) { try await inviteAnswers(context) }
         try context.expect(failures.isEmpty, failures.joined(separator: "\n"))
     }
 
@@ -121,12 +122,12 @@ enum AppRSVPScenarios {
         let badges = BadgeManager(defaults: defaults, notifications: notifications, trust: { false }, monitor: Monitor(), schedule: unscheduled, requestPermission: {}, openSettings: { _ in })
         let noSleep = NoSleepManager(defaults: defaults, notifications: notifications, workspace: NotificationCenter(), trust: { false }, now: { now }, schedule: unscheduled, activateSleep: { _ in }, deactivateSleep: {}, startActivity: {}, stopActivity: {})
         var items: [Backing] = []
-        var answerOpens = 0
+        var answeredInvites: [CalendarEvent.RSVPStatus] = []
         var effects = StatusBarController.Effects()
         effects.makeStatusItem = { length in let backing = Backing(length); items.append(backing); return backing }
         effects.scheduleTimer = { interval, _ in Timer(timeInterval: interval, repeats: false) { _ in } }
         effects.now = { now }
-        effects.answerInvites = { answerOpens += 1 }
+        effects.answerInvite = { _, status in answeredInvites.append(status) }
         // The controller must stay alive: its Combine cancellables die with
         // deallocation and the button would freeze at the init-time layout.
         let controller = StatusBarController(meetingManager: meetings, badgeManager: badges, noSleepManager: noSleep, defaults: defaults, notifications: notifications, effects: effects, onShowPreferences: {})
@@ -188,11 +189,22 @@ enum AppRSVPScenarios {
         await settle()
         if let menu = controller.mainMenuForCoverage {
             let inviteRows = menu.items.filter { row in
-                (row.representedObject as? MenuAction) != nil && row.action == #selector(MenuActionHandler.answerInvites)
+                row.submenu != nil && row.title.hasPrefix("Invite ")
             }
             try c.expect(inviteRows.count == 2, "Pending invitations rows appear in the menu")
-            inviteRows.forEach { $0.target?.perform($0.action!, with: $0) }
-            try c.expect(answerOpens == 2, "Invitation rows trigger the answer effect")
+            for row in inviteRows {
+                guard let submenu = row.submenu,
+                      let yes = submenu.item(withTitle: "Yes"),
+                      let maybe = submenu.item(withTitle: "Maybe"),
+                      let no = submenu.item(withTitle: "No") else {
+                    throw CoverageContext.Failure(description: "Invite row missing its answer submenu")
+                }
+                try c.expect(submenu.item(withTitle: "Open in Calendar") != nil, "Invite submenu offers the calendar fallback")
+                maybe.target?.perform(maybe.action!, with: maybe)
+                no.target?.perform(no.action!, with: no)
+                yes.target?.perform(yes.action!, with: yes)
+            }
+            try c.expect(answeredInvites == [.tentative, .declined, .accepted, .tentative, .declined, .accepted], "Invite submenu answers route to the effect")
         } else {
             try c.expect(false, "Main menu should exist for coverage")
         }
@@ -230,12 +242,10 @@ enum AppRSVPScenarios {
         let badges = BadgeManager(defaults: defaults, notifications: notifications, trust: { false }, monitor: Monitor(), schedule: unscheduled, requestPermission: {}, openSettings: { _ in })
         let noSleep = NoSleepManager(defaults: defaults, notifications: notifications, workspace: NotificationCenter(), trust: { false }, now: { now }, schedule: unscheduled, activateSleep: { _ in }, deactivateSleep: {}, startActivity: {}, stopActivity: {})
         var items: [Backing] = []
-        var answerOpens = 0
         var effects = StatusBarController.Effects()
         effects.makeStatusItem = { length in let backing = Backing(length); items.append(backing); return backing }
         effects.scheduleTimer = { interval, _ in Timer(timeInterval: interval, repeats: false) { _ in } }
         effects.now = { now }
-        effects.answerInvites = { answerOpens += 1 }
         let controller = StatusBarController(meetingManager: meetings, badgeManager: badges, noSleepManager: noSleep, defaults: defaults, notifications: notifications, effects: effects, onShowPreferences: {})
         await settle()
         await meetings.refreshEvents()
@@ -348,96 +358,75 @@ enum AppRSVPScenarios {
         try c.expect(menu.item(withTitle: "Changed times") == nil, "Stable far window drops the changed section")
     }
 
-    /// Iterate panel: present with two invites, answer both, verify the
-    /// responder received both replies and the panel closed itself.
-    private static func panel(_ c: CoverageContext) async throws {
-        let store = Store()
+    /// Inline invite answers: the responder sends the reply through the
+    /// backend, and a rejected answer falls back to the event's own calendar
+    /// (Google event page or macOS Calendar) with a toast, never a silent
+    /// drop. The Google link is the URL-safe base64 pair Google itself uses.
+    private static func inviteAnswers(_ c: CoverageContext) async throws {
         let calendar = MBCalendar(id: "rsvp-cal", title: "RSVP", color: "#112233", source: "Fixture")
+        let googleCalendar = MBCalendar(id: "team@example.invalid", title: "Team", color: "#112233", source: "Google")
         let first = invite("first", in: calendar)
-        let second = invite("second", in: calendar)
-        var pending = [first, second]
+        let googleInvite = invite("google-evt", in: googleCalendar)
         var responses: [(String, CalendarEvent.RSVPStatus)] = []
-        var presentedPanels = 0
-        var calendarOpens = 0
-        let controller = RSVPPanelController(effects: .init(
-            makePanel: {
-                presentedPanels += 1
-                let panel = NSPanel(
-                    contentRect: NSRect(x: 0, y: 0, width: 360, height: 10),
-                    styleMask: [.borderless, .nonactivatingPanel],
-                    backing: .buffered, defer: false
-                )
-                panel.isReleasedWhenClosed = false
-                return panel
-            },
+        var respondResult = true
+        var openCalls: [String] = []
+        var toasts = 0
+        let responder = InviteResponder(effects: .init(
             respond: { event, status in
                 responses.append((event.id, status))
-                return store.respondResult
+                return respondResult
             },
-            pendingEvents: { pending },
-            openCalendar: { calendarOpens += 1 }
+            openInCalendar: { event in openCalls.append(event.id) },
+            failureMessage: { toasts += 1 }
         ))
 
-        // Empty pending list never creates a panel.
-        pending = []
-        controller.present()
-        try c.equal(presentedPanels, 0, "No pending invites means no panel")
-
-        // Two invites: panel opens on the first.
-        pending = [first, second]
-        controller.present()
-        try c.equal(presentedPanels, 1, "Panel created for pending invites")
-
-        // Drive the store: answer advances; failure keeps the invite and
-        // shows the error line; the last answer closes the panel.
-        let panelStore = controller.storeForCoverage
-        try c.equal(panelStore.progressText, "1 of 2", "Progress text starts at the first invite")
-        panelStore.answer(.accepted)
+        // Accepted answer goes only to the backend: no calendar opens.
+        responder.answer(first, .accepted)
         await settle()
-        try c.equal(responses.count, 1, "First answer routes to the responder")
-        try c.equal(responses.first?.0, "first", "Answer carries the current invite")
-        try c.equal(responses.first?.1, .accepted, "Yes maps to accepted")
-        try c.equal(panelStore.progressText, "2 of 2", "Answering advances to the next invite")
+        try c.equal(responses.map(\.0), ["first"], "Answer routes to the backend")
+        try c.equal(responses.map(\.1), [.accepted], "Answer carries the chosen status")
+        try c.expect(openCalls.isEmpty && toasts == 0, "Accepted answer opens nothing")
 
-        store.respondResult = false
-        panelStore.answer(.declined)
+        // Every answerable status reaches the backend unchanged.
+        responder.answer(first, .tentative)
+        responder.answer(first, .declined)
         await settle()
-        try c.expect(panelStore.lastError == "Could not send the answer. Calendar is opening so you can reply there.", "Failed answer surfaces the Calendar fallback message")
-        try c.equal(panelStore.progressText, "2 of 2", "Failed answer stays on the same invite")
-        try c.equal(calendarOpens, 1, "Failed answer opens Calendar for the reply")
+        try c.equal(responses.map(\.1), [.accepted, .tentative, .declined], "Maybe and No map to their statuses")
 
-        store.respondResult = true
-        panelStore.answer(.tentative)
+        // Backend rejects: toast surfaces the failure and the calendar opens.
+        respondResult = false
+        responder.answer(googleInvite, .accepted)
         await settle()
-        try c.equal(responses.map(\.1), [.accepted, .declined, .tentative], "Every button maps to its status")
-        try c.expect(!panelIsVisible(controller), "Finishing the last invite closes the panel")
+        try c.equal(toasts, 1, "Failed answer surfaces a message")
+        try c.equal(openCalls, ["google-evt"], "Failed answer opens the invite's calendar")
 
-        // Reopen after close: the panel object is reused, so no new panel
-        // is created until the controller itself goes away.
-        controller.present()
-        try c.equal(presentedPanels, 1, "Second presentation reuses the existing panel")
-        try c.expect(panelIsVisible(controller), "Reopened panel is visible again")
-
-        // The view's close button routes through onClose to dismissPanel.
-        try c.expect(pressCloseButton(on: controller), "Close button press reaches the view action")
-        try c.expect(!panelIsVisible(controller), "Close button hides the panel")
-    }
-
-    /// Presses the hosted panel's close button through the accessibility
-    /// surface, exactly like a real click.
-    private static func pressCloseButton(on controller: RSVPPanelController) -> Bool {
-        guard let panel = controller.panelForCoverage, let content = panel.contentView else { return false }
-        OwnedAccessibility.materialize()
-        content.layoutSubtreeIfNeeded()
-        content.displayIfNeeded()
-        let elements = OwnedAccessibility.elements(in: content)
-        guard let close = elements.first(where: {
-            ($0.accessibilityLabel() ?? "").contains("Close") || ($0.accessibilityTitle() ?? "").contains("Close")
-        }), close.isAccessibilityEnabled() else { return false }
-        return close.accessibilityPerformPress()
-    }
-
-    private static func panelIsVisible(_ controller: RSVPPanelController) -> Bool {
-        controller.panelForCoverage?.isVisible == true
+        // Calendar fallback: Google provider opens the event page, EventKit
+        // opens the app. The provider comes from preferences, so an EventKit
+        // calendar named Google still opens the app.
+        var openedURLs: [URL] = []
+        var openedApps = 0
+        let googleEffects = InviteCalendarOpener.Effects(
+            provider: { CalendarProvider.google.rawValue },
+            openURL: { openedURLs.append($0) },
+            openCalendarApp: { openedApps += 1 }
+        )
+        InviteCalendarOpener.open(googleInvite, effects: googleEffects)
+        try c.equal(openedURLs.count, 1, "Google provider opens the event page")
+        try c.equal(openedApps, 0, "Google provider leaves the Calendar app closed")
+        let expectedEID = Data("google-evt team@example.invalid".utf8).base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+        try c.expect(openedURLs.first?.absoluteString == "https://calendar.google.com/calendar/event?eid=\(expectedEID)", "Google link encodes event and calendar ids")
+        let eventKitEffects = InviteCalendarOpener.Effects(
+            provider: { CalendarProvider.eventKit.rawValue },
+            openURL: { openedURLs.append($0) },
+            openCalendarApp: { openedApps += 1 }
+        )
+        InviteCalendarOpener.open(googleInvite, effects: eventKitEffects)
+        try c.equal(openedURLs.count, 1, "EventKit provider never opens a web page")
+        try c.equal(openedApps, 1, "EventKit provider opens macOS Calendar")
+        try c.expect(InviteCalendarLink.googleEventURL(eventID: "", calendarID: "cal") == nil, "Empty event id has no link")
+        try c.expect(InviteCalendarLink.googleEventURL(eventID: "evt", calendarID: "") == nil, "Empty calendar id has no link")
     }
 }

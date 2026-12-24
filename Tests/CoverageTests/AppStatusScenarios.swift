@@ -267,18 +267,23 @@ enum AppStatusScenarios {
         try invoke("Deactivate", menu, c)
         try c.expect(!f.noSleep.isActive, "Menu deactivation releases isolated NoSleep manager")
 
-        // Pending invitations section: the row lists the invite and the
-        // answer action delegates to the injected panel effect.
+        // Pending invitations section: the row lists the invite and its
+        // submenu answers through the injected effect, no panel involved.
         f.store.events = [f.invite(minutes: 30)]
         await f.meetings.refreshEvents()
         await settle()
         f.controller.menuWillOpen(menu)
-        guard let answerItem = menu.items.first(where: { $0.title.hasPrefix("Status invite ·") }) else {
+        guard let inviteRow = menu.items.first(where: { $0.title.hasPrefix("Status invite ·") }),
+              let inviteYes = inviteRow.submenu?.item(withTitle: "Yes"),
+              let inviteOpen = inviteRow.submenu?.item(withTitle: "Open in Calendar") else {
             throw CoverageContext.Failure(description: "Pending invitations row missing")
         }
-        try c.equal(f.answerOpens, 0, "Answer effect not triggered yet")
-        try c.expect(NSApp.sendAction(answerItem.action!, to: answerItem.target, from: answerItem), "Answer row dispatches")
-        try c.equal(f.answerOpens, 1, "Invitation row opens the RSVP panel effect")
+        try c.expect(inviteRow.submenu?.item(withTitle: "Maybe") != nil && inviteRow.submenu?.item(withTitle: "No") != nil, "Invite submenu carries all answers")
+        try c.equal(f.answeredInvites.count, 0, "Answer effect not triggered yet")
+        try c.expect(NSApp.sendAction(inviteYes.action!, to: inviteYes.target, from: inviteYes), "Answer row dispatches")
+        try c.equal(f.answeredInvites.map(\.1), [.accepted], "Yes submenu item answers accepted")
+        try c.expect(NSApp.sendAction(inviteOpen.action!, to: inviteOpen.target, from: inviteOpen), "Open row dispatches")
+        try c.equal(f.openedInviteCalendars, [f.invite(minutes: 30).id], "Open in Calendar routes the event")
 
         f.controller.menuWillOpen(menu)
         guard let durations = menu.item(withTitle: "Activate for...")?.submenu else {
@@ -404,7 +409,8 @@ enum AppStatusScenarios {
         var clientAvailable = false
         var rewrites: [PromptTemplate] = []
         var toastMessages: [String] = []
-        var answerOpens = 0
+        var answeredInvites: [(String, CalendarEvent.RSVPStatus)] = []
+        var openedInviteCalendars: [String] = []
 
         init(_ c: CoverageContext) throws {
             defaults = try c.defaults("status")
@@ -452,7 +458,8 @@ enum AppStatusScenarios {
             effects.closeToastPanel = { [unowned self] in closedToastPanels.append($0) }
             effects.scheduleDismiss = { [unowned self] in dismissals.append($0) }
             effects.quit = { [unowned self] in quits += 1 }
-            effects.answerInvites = { [unowned self] in answerOpens += 1 }
+            effects.answerInvite = { [unowned self] event, status in answeredInvites.append((event.id, status)) }
+            effects.openInviteInCalendar = { [unowned self] event in openedInviteCalendars.append(event.id) }
             controller = StatusBarController(meetingManager: meetings, badgeManager: badges, noSleepManager: noSleep, defaults: defaults, notifications: notifications, effects: effects, onShowPreferences: { [unowned self] in preferenceOpens += 1 })
         }
 

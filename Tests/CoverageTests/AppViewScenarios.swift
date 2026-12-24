@@ -606,12 +606,12 @@ enum AppViewScenarios {
         var read: [String] = []
         let event = makeEvent(id: "meeting", title: "Menu meeting", location: nil, url: URL(string: "https://meet.google.com/aaa-bbbb-ccc"))
         let plain = makeEvent(id: "plain", title: "No meeting URL", location: nil, url: nil)
-        func build(events: [CalendarEvent], loading: Bool = false, showEvents: Bool = true, showNoSleep: Bool = true, companion: Bool = true, pending: [CalendarEvent] = [], recent: [CalendarEvent] = [], changed: [CalendarEvent] = [], onAnswer: (() -> Void)? = nil) -> NSMenu {
-            MenuBuilder.build(events: events, nextEvent: events.first, isLoading: loading, noSleepManager: manager, onJoinMeeting: { joined.append($0.id) }, onDismissEvent: { dismissed.append($0) }, onMarkRecentAsRead: { read.append($0) }, onToggleNoSleep: { callbacks.append("toggle") }, onActivateNoSleep: { durations.append($0) }, onDeactivateNoSleep: { callbacks.append("deactivate") }, onShowPreferences: { callbacks.append("preferences") }, onQuit: { callbacks.append("quit") }, onToggleCompanionChat: { callbacks.append("chat") }, showEvents: showEvents, showNoSleep: showNoSleep, showCompanion: companion, pendingRSVPEvents: pending, onAnswerInvites: onAnswer ?? { callbacks.append("answer") }, recentEvents: recent, timeChangedEvents: changed, onMarkAllRecentAsRead: { callbacks.append("read-all") }, onDismissAllRecentEvents: { callbacks.append("dismiss-recent-all") }, onMarkTimeChangedAsRead: { _ in callbacks.append("ack-change") }, onMarkAllTimeChangedAsRead: { callbacks.append("ack-change-all") }, onDismissAllTimeChanged: { callbacks.append("dismiss-change-all") }, defaults: defaults)
+        func build(events: [CalendarEvent], loading: Bool = false, showEvents: Bool = true, showNoSleep: Bool = true, companion: Bool = true, pending: [CalendarEvent] = [], recent: [CalendarEvent] = [], changed: [CalendarEvent] = [], onRespond: ((CalendarEvent, CalendarEvent.RSVPStatus) -> Void)? = nil, onOpenCalendar: ((CalendarEvent) -> Void)? = nil) -> NSMenu {
+            MenuBuilder.build(events: events, nextEvent: events.first, isLoading: loading, noSleepManager: manager, onJoinMeeting: { joined.append($0.id) }, onDismissEvent: { dismissed.append($0) }, onMarkRecentAsRead: { read.append($0) }, onToggleNoSleep: { callbacks.append("toggle") }, onActivateNoSleep: { durations.append($0) }, onDeactivateNoSleep: { callbacks.append("deactivate") }, onShowPreferences: { callbacks.append("preferences") }, onQuit: { callbacks.append("quit") }, onToggleCompanionChat: { callbacks.append("chat") }, showEvents: showEvents, showNoSleep: showNoSleep, showCompanion: companion, pendingRSVPEvents: pending, onRespondInvite: onRespond ?? { _, status in callbacks.append("answer:\(status.rawValue)") }, onOpenInviteInCalendar: onOpenCalendar ?? { _ in callbacks.append("open-calendar") }, recentEvents: recent, timeChangedEvents: changed, onMarkAllRecentAsRead: { callbacks.append("read-all") }, onDismissAllRecentEvents: { callbacks.append("dismiss-recent-all") }, onMarkTimeChangedAsRead: { _ in callbacks.append("ack-change") }, onMarkAllTimeChangedAsRead: { callbacks.append("ack-change-all") }, onDismissAllTimeChanged: { callbacks.append("dismiss-change-all") }, defaults: defaults)
         }
         let menu = build(events: [event, plain])
         try context.expect(menu.items.contains(where: { $0.title.contains("Menu meeting") && $0.submenu != nil }), "Meeting gets join submenu")
-        try context.expect(menu.items.contains(where: { $0.title.contains("No meeting URL") && $0.submenu == nil }), "Non-meeting has no join submenu")
+        try context.expect(menu.items.contains(where: { $0.title.contains("No meeting URL") && $0.submenu?.item(withTitle: "Dismiss") != nil }), "Non-meeting row keeps its dismiss submenu")
         let handler = MenuActionHandler.shared
         guard let meetingItem = menu.items.first(where: { $0.title.contains("Menu meeting") }), let join = meetingItem.submenu?.item(withTitle: "Join Meeting"), let dismiss = meetingItem.submenu?.item(withTitle: "Dismiss"), let next = menu.item(withTitle: "Join Next Meeting") else {
             throw CoverageContext.Failure(description: "Expected meeting controls missing")
@@ -762,13 +762,26 @@ enum AppViewScenarios {
             throw CoverageContext.Failure(description: "Pending invitations section missing its rows")
         }
         try context.expect(!invitesHeader.isEnabled, "Invitations header is a disabled label")
-        try context.expect(answerOne.representedObject is MenuAction && answerTwo.representedObject is MenuAction, "Each invite row carries a payload")
+        // Each invite row carries a submenu: Yes / Maybe / No answered
+        // inline through the active backend, then Open in Calendar.
+        guard let inviteSubmenu = answerOne.submenu,
+              let yesItem = inviteSubmenu.item(withTitle: "Yes"),
+              let maybeItem = inviteSubmenu.item(withTitle: "Maybe"),
+              let noItem = inviteSubmenu.item(withTitle: "No"),
+              let openItem = inviteSubmenu.item(withTitle: "Open in Calendar") else {
+            throw CoverageContext.Failure(description: "Invite row submenu missing its answer items")
+        }
+        try context.expect(answerTwo.submenu != nil, "Every invite row carries the same submenu")
+        try context.expect(yesItem.representedObject is MenuAction && openItem.representedObject is MenuAction, "Submenu items carry their payloads")
         let beforeAnswer = callbacks.count
-        handler.answerInvites(answerOne)
-        handler.answerInvites(answerTwo)
-        try context.equal(callbacks.count, beforeAnswer + 2, "Answer rows drive the panel callback")
-        handler.answerInvites(invalid)
-        try context.equal(callbacks.count, beforeAnswer + 2, "Wrong payload never answers")
+        handler.respondToInvite(yesItem)
+        handler.respondToInvite(maybeItem)
+        handler.respondToInvite(noItem)
+        handler.openInviteInCalendar(openItem)
+        try context.equal(callbacks[beforeAnswer...], ["answer:accepted", "answer:tentative", "answer:declined", "open-calendar"], "Answer items map to their statuses and open routes to the calendar")
+        handler.respondToInvite(invalid)
+        handler.openInviteInCalendar(invalid)
+        try context.equal(callbacks.count, beforeAnswer + 4, "Wrong payload never answers or opens")
         // Feature off or empty pending list: section omitted entirely.
         try context.expect(build(events: []).item(withTitle: "Pending invitations") == nil, "No invites means no section")
         try context.expect(build(events: [], showEvents: false, pending: [inviteOne]).item(withTitle: "Pending invitations") == nil, "Calendar off means no section")
