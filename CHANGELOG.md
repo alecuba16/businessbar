@@ -5,8 +5,7 @@ All notable changes to BusinessBar will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
-
+## [1.8.11] - 2026-12-24
 ### Fixed
 - Events in the Today and Tomorrow list can now be dismissed without a meeting link. The row used to get its Dismiss submenu only when it had a link, so a plain calendar entry had nothing to click and no way to hide it. Dismiss never depended on the link, so every row carries the submenu now
 - Pending invitations are answerable from the menu. Each invitation row opens a submenu with Yes, Maybe and No, and the reply goes through the active calendar backend (EventKit or Google), so no separate panel has to appear. Open in Calendar takes the Google provider to the event page and the EventKit provider to macOS Calendar. When the backend rejects the reply, a toast says so and the event opens in its calendar
