@@ -67,7 +67,12 @@ final class StatusBarController: NSObject {
         }
         var closeToastPanel: (NSPanel) -> Void = { $0.orderOut(nil) }
         var scheduleDismiss: (DispatchWorkItem) -> Void = { DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: $0) }
-        var answerInvites: () -> Void = { RSVPPanelController.shared.present() }
+        var answerInvite: (CalendarEvent, CalendarEvent.RSVPStatus) -> Void = { event, status in
+            InviteResponder.shared.answer(event, status)
+        }
+        var openInviteInCalendar: (CalendarEvent) -> Void = { event in
+            InviteCalendarOpener.open(event)
+        }
         var quit: () -> Void = { NSApp.terminate(nil) }
     }
 
@@ -949,7 +954,8 @@ extension StatusBarController: NSMenuDelegate {
             showNoSleep: isNoSleepFeatureEnabled,
             showCompanion: isCompanionFeatureEnabled,
             pendingRSVPEvents: meetingManager.pendingRSVPEvents,
-            onAnswerInvites: { [weak self] in self?.effects.answerInvites() },
+            onRespondInvite: { [weak self] event, status in self?.effects.answerInvite(event, status) },
+            onOpenInviteInCalendar: { [weak self] event in self?.effects.openInviteInCalendar(event) },
             recentEvents: meetingManager.recentEvents,
             timeChangedEvents: meetingManager.timeChangedEvents,
             onMarkAllRecentAsRead: { [weak self] in self?.meetingManager.markAllRecentAsRead() },

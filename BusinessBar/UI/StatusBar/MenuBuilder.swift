@@ -21,7 +21,8 @@ enum MenuBuilder {
         showNoSleep: Bool,
         showCompanion: Bool,
         pendingRSVPEvents: [CalendarEvent],
-        onAnswerInvites: @escaping () -> Void,
+        onRespondInvite: @escaping (CalendarEvent, CalendarEvent.RSVPStatus) -> Void,
+        onOpenInviteInCalendar: @escaping (CalendarEvent) -> Void,
         recentEvents: [CalendarEvent] = [],
         timeChangedEvents: [CalendarEvent] = [],
         onMarkAllRecentAsRead: @escaping () -> Void = {},
@@ -48,7 +49,7 @@ enum MenuBuilder {
         }
 
         if showEvents {
-            addInvitesSection(to: menu, pendingRSVPEvents: pendingRSVPEvents, onAnswerInvites: onAnswerInvites)
+            addInvitesSection(to: menu, pendingRSVPEvents: pendingRSVPEvents, onRespondInvite: onRespondInvite, onOpenInviteInCalendar: onOpenInviteInCalendar)
             addRecentSection(to: menu, recentEvents: recentEvents, onJoinMeeting: onJoinMeeting, onDismissEvent: onDismissEvent, onMarkRecentAsRead: onMarkRecentAsRead, onMarkAllRecentAsRead: onMarkAllRecentAsRead, onDismissAllRecentEvents: onDismissAllRecentEvents)
             addTimeChangedSection(to: menu, timeChangedEvents: timeChangedEvents, onJoinMeeting: onJoinMeeting, onDismissEvent: onDismissEvent, onMarkTimeChangedAsRead: onMarkTimeChangedAsRead, onMarkAllTimeChangedAsRead: onMarkAllTimeChangedAsRead, onDismissAllTimeChanged: onDismissAllTimeChanged)
         }
@@ -99,12 +100,11 @@ enum MenuBuilder {
     }
     
     /// Invitations awaiting a reply. The header row is disabled so it works
-    /// as a section label; each invite row opens the RSVP panel, where
-    /// Yes / Maybe / No are answered with the keyboard shortcuts y / m / n.
-    /// Every invite row carries the same action because the panel walks the
-    /// whole pending list, so clicking any row starts the same flow.
+    /// as a section label. Each row opens a submenu with Yes / Maybe / No,
+    /// answered through the active backend, plus Open in Calendar as the
+    /// fallback when the backend cannot write.
     @MainActor
-    private static func addInvitesSection(to menu: NSMenu, pendingRSVPEvents: [CalendarEvent], onAnswerInvites: @escaping () -> Void) {
+    private static func addInvitesSection(to menu: NSMenu, pendingRSVPEvents: [CalendarEvent], onRespondInvite: @escaping (CalendarEvent, CalendarEvent.RSVPStatus) -> Void, onOpenInviteInCalendar: @escaping (CalendarEvent) -> Void) {
         guard !pendingRSVPEvents.isEmpty else { return }
 
         menu.addItem(NSMenuItem.separator())
@@ -121,15 +121,38 @@ enum MenuBuilder {
             if let organizer = event.organizer, !organizer.isEmpty {
                 title += " \u{00b7} \(organizer)"
             }
-            let item = NSMenuItem(
-                title: title,
-                action: #selector(MenuActionHandler.answerInvites),
-                keyEquivalent: ""
-            )
-            item.representedObject = MenuAction.answerInvites(onAnswerInvites)
-            item.target = MenuActionHandler.shared
+            // The row only opens its submenu: a row action would never run,
+            // AppKit ignores it once a submenu is attached.
+            let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            item.submenu = createInviteSubmenu(for: event, onRespondInvite: onRespondInvite, onOpenInviteInCalendar: onOpenInviteInCalendar)
             menu.addItem(item)
         }
+    }
+
+    @MainActor
+    private static func createInviteSubmenu(for event: CalendarEvent, onRespondInvite: @escaping (CalendarEvent, CalendarEvent.RSVPStatus) -> Void, onOpenInviteInCalendar: @escaping (CalendarEvent) -> Void) -> NSMenu {
+        let submenu = NSMenu()
+
+        let answers: [(String, CalendarEvent.RSVPStatus)] = [
+            ("Yes", .accepted),
+            ("Maybe", .tentative),
+            ("No", .declined)
+        ]
+        for (title, status) in answers {
+            let item = NSMenuItem(title: title, action: #selector(MenuActionHandler.respondToInvite), keyEquivalent: "")
+            item.representedObject = MenuAction.respondToInvite(event, status, onRespondInvite)
+            item.target = MenuActionHandler.shared
+            submenu.addItem(item)
+        }
+
+        submenu.addItem(NSMenuItem.separator())
+
+        let openItem = NSMenuItem(title: "Open in Calendar", action: #selector(MenuActionHandler.openInviteInCalendar), keyEquivalent: "")
+        openItem.representedObject = MenuAction.openInviteInCalendar(event, onOpenInviteInCalendar)
+        openItem.target = MenuActionHandler.shared
+        submenu.addItem(openItem)
+
+        return submenu
     }
 
     /// Events the app saw appear for the first time inside the configured
@@ -308,9 +331,7 @@ enum MenuBuilder {
         eventItem.representedObject = MenuAction.eventClicked(event, onJoinMeeting, onDismissEvent)
         eventItem.target = MenuActionHandler.shared
         
-        if event.meetingLink != nil {
-            eventItem.submenu = createEventSubmenu(for: event, onJoinMeeting: onJoinMeeting, onDismissEvent: onDismissEvent)
-        }
+        eventItem.submenu = createEventSubmenu(for: event, onJoinMeeting: onJoinMeeting, onDismissEvent: onDismissEvent)
         
         menu.addItem(eventItem)
     }
@@ -438,7 +459,8 @@ enum MenuAction {
     case showPreferences(() -> Void)
     case quit(() -> Void)
     case toggleCompanionChat(() -> Void)
-    case answerInvites(() -> Void)
+    case respondToInvite(CalendarEvent, CalendarEvent.RSVPStatus, (CalendarEvent, CalendarEvent.RSVPStatus) -> Void)
+    case openInviteInCalendar(CalendarEvent, (CalendarEvent) -> Void)
 }
 
 @MainActor
@@ -517,9 +539,14 @@ final class MenuActionHandler: NSObject {
         handler()
     }
     
-    @objc func answerInvites(_ sender: NSMenuItem) {
-        guard case .answerInvites(let handler) = sender.representedObject as? MenuAction else { return }
-        handler()
+    @objc func respondToInvite(_ sender: NSMenuItem) {
+        guard case .respondToInvite(let event, let status, let handler) = sender.representedObject as? MenuAction else { return }
+        handler(event, status)
+    }
+
+    @objc func openInviteInCalendar(_ sender: NSMenuItem) {
+        guard case .openInviteInCalendar(let event, let handler) = sender.representedObject as? MenuAction else { return }
+        handler(event)
     }
     
     @objc func quit(_ sender: NSMenuItem) {

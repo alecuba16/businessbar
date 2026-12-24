@@ -368,7 +368,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
 
         let content = UNMutableNotificationContent()
         content.title = "Invitation"
-        content.body = "Could not send the answer. Open the menu to try again from the invitations panel."
+        content.body = "Could not send the answer. Try again from the pending invitations menu."
         content.sound = .default
 
         let request = UNNotificationRequest(
