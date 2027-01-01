@@ -132,8 +132,9 @@ public final class LidSleepSuppressor {
     /// Raises the admin prompt, writes the rule, and reports how it went.
     public static func promptRuleInstall(user: String = NSUserName(),
                                          rulePath: String = rulePath,
-                                         osascriptPath: String = "/usr/bin/osascript") -> AccessOutcome {
-        let temporaryPath = NSTemporaryDirectory() + "businessbar-sleep-\(UUID().uuidString)"
+                                         osascriptPath: String = "/usr/bin/osascript",
+                                         temporaryDirectory: String = NSTemporaryDirectory()) -> AccessOutcome {
+        let temporaryPath = temporaryDirectory + "businessbar-sleep-\(UUID().uuidString)"
         do {
             try ruleBody(user: user).write(toFile: temporaryPath, atomically: true, encoding: .utf8)
         } catch {

@@ -550,6 +550,17 @@ enum CoreSystemScenarios {
             LidSleepSuppressor.promptRuleInstall(user: "someone", rulePath: "/tmp/unused-rule", osascriptPath: "/nonexistent/osascript"),
             .failed, "unspawnable prompt means failed"
         )
+        // Staging into a directory that does not exist fails the write before
+        // osascript is ever spawned.
+        try c.equal(
+            LidSleepSuppressor.promptRuleInstall(
+                user: "someone",
+                rulePath: "/tmp/unused-rule",
+                osascriptPath: acceptedPrompt.path,
+                temporaryDirectory: root.appendingPathComponent("missing-dir").path + "/"
+            ),
+            .failed, "unststageable rule reports failure"
+        )
     }
 
     /// NoSleepManager lid-closed paths: the flag follows activation and
