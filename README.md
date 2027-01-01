@@ -25,6 +25,7 @@ A unified macOS menu bar application combining three essential functionalities:
 - ⚙️ Two modes: system-only or system+display
 - ⏱️ Duration options: 15min, 30min, 1h, 2h, 5h, or indefinite
 - 💡 Optional activity simulation to prevent "Away" status
+- 💻 Keep running with the lid closed: one admin approval installs a sudoers rule allowing only the two `pmset -a disablesleep` commands, then the kernel flag follows NoSleep activation and deactivation
 
 ### LLM Companion
 - ⌨️ Per-template rewrite shortcuts: each prompt template gets its own global shortcut for the selected text, with a toast confirming the trigger and the result

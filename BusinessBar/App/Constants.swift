@@ -19,6 +19,9 @@ enum Constants {
         static let noSleepDefaultDuration = "noSleepDefaultDuration"
         static let noSleepActivateOnStart = "noSleepActivateOnStart"
         static let noSleepDeactivateOnSleep = "noSleepDeactivateOnSleep"
+        static let noSleepLidClosed = "noSleepLidClosed"
+        /// Marker: this app set the kernel lid-sleep flag and still owes a clear.
+        static let noSleepLidClosedApplied = "noSleepLidClosedApplied"
         static let noSleepSimulateActivity = "noSleepSimulateActivity"
         static let activityCheckInterval = "activityCheckInterval"
         static let activityIdleMultiplier = "activityIdleMultiplier"

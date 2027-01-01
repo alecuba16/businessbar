@@ -11,11 +11,166 @@ final class NoSleepManagerTests: XCTestCase {
         return value
     }()
 
-    private func makeManager() -> NoSleepManager {
-        NoSleepManager(defaults: defaults, notifications: NotificationCenter(), workspace: NotificationCenter(),
+    /// Records what the manager asked of the kernel. Defaults to a suppressor
+    /// with no rule installed, so no test ever runs sudo or pmset for real.
+    private struct LidStub {
+        var hasAccess = false
+        var applyResult = true
+        var flagSet = false
+        var writes: [Bool] = []
+    }
+    private var lidStub = LidStub()
+
+    /// The shim runner calls `setUp` once per suite, not per test, so every
+    /// lid test starts from `beginLidTest()` and takes its own defaults suite:
+    /// the disabled-feature case turns the kill-switch off, which would
+    /// otherwise reach the activation tests that run after it.
+    private func beginLidTest(ruleInstalled: Bool = true) -> UserDefaults {
+        lidStub = LidStub()
+        lidStub.hasAccess = ruleInstalled
+        let name = "com.businessbar.tests.lid.\(UUID().uuidString)"
+        let value = UserDefaults(suiteName: name)!
+        addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: name) }
+        value.set(true, forKey: Constants.Defaults.featureNoSleep)
+        return value
+    }
+
+    private func makeSuppressor() -> LidSleepSuppressor {
+        LidSleepSuppressor(
+            ruleCheck: { [self] in lidStub.hasAccess },
+            promptInstall: { .allowed },
+            applyFlag: { [self] enabled in
+                lidStub.writes.append(enabled)
+                return lidStub.applyResult
+            },
+            readFlag: { [self] in lidStub.flagSet }
+        )
+    }
+
+    private func makeManager(defaults: UserDefaults? = nil) -> NoSleepManager {
+        NoSleepManager(defaults: defaults ?? self.defaults, notifications: NotificationCenter(), workspace: NotificationCenter(),
                        trust: { false }, now: { self.clock },
                        schedule: { interval, _ in Timer(timeInterval: interval, repeats: false) { _ in } },
-                       activateSleep: { _ in }, deactivateSleep: {}, startActivity: {}, stopActivity: {})
+                       activateSleep: { _ in }, deactivateSleep: {}, startActivity: {}, stopActivity: {},
+                       lidSleep: makeSuppressor())
+    }
+
+    // MARK: - Lid-closed keep awake
+
+    func test_lidFlagNotWrittenWhenPreferenceOff() {
+        let suite = beginLidTest()
+        let manager = makeManager(defaults: suite)
+        manager.activate(duration: nil)
+        XCTAssertEqual(lidStub.writes, [])
+        XCTAssertFalse(suite.bool(forKey: Constants.Defaults.noSleepLidClosedApplied))
+    }
+
+    func test_lidFlagWrittenOnActivateWhenPreferenceOn() {
+        let suite = beginLidTest()
+        suite.set(true, forKey: Constants.Defaults.noSleepLidClosed)
+        let manager = makeManager(defaults: suite)
+        manager.activate(duration: nil)
+        XCTAssertEqual(lidStub.writes, [true])
+        XCTAssertTrue(suite.bool(forKey: Constants.Defaults.noSleepLidClosedApplied))
+    }
+
+    func test_lidFlagSkippedWhenRuleMissing() {
+        let suite = beginLidTest(ruleInstalled: false)
+        suite.set(true, forKey: Constants.Defaults.noSleepLidClosed)
+        let manager = makeManager(defaults: suite)
+        manager.activate(duration: nil)
+        XCTAssertEqual(lidStub.writes, [])
+        XCTAssertFalse(suite.bool(forKey: Constants.Defaults.noSleepLidClosedApplied))
+    }
+
+    func test_lidFlagNotMarkedWhenWriteRejected() {
+        let suite = beginLidTest()
+        lidStub.applyResult = false
+        suite.set(true, forKey: Constants.Defaults.noSleepLidClosed)
+        let manager = makeManager(defaults: suite)
+        manager.activate(duration: nil)
+        XCTAssertEqual(lidStub.writes, [true])
+        XCTAssertFalse(suite.bool(forKey: Constants.Defaults.noSleepLidClosedApplied))
+    }
+
+    func test_deactivateClearsLidFlagWeSet() {
+        let suite = beginLidTest()
+        suite.set(true, forKey: Constants.Defaults.noSleepLidClosed)
+        let manager = makeManager(defaults: suite)
+        manager.activate(duration: nil)
+        manager.deactivate()
+        XCTAssertEqual(lidStub.writes, [true, false])
+        XCTAssertFalse(suite.bool(forKey: Constants.Defaults.noSleepLidClosedApplied))
+    }
+
+    func test_deactivateLeavesFlagItDidNotSet() {
+        let suite = beginLidTest()
+        let manager = makeManager(defaults: suite)
+        // No activation, so this app never wrote the flag.
+        manager.deactivate()
+        XCTAssertEqual(lidStub.writes, [])
+    }
+
+    func test_clearingLidFlagOnlyHappensOnce() {
+        let suite = beginLidTest()
+        suite.set(true, forKey: Constants.Defaults.noSleepLidClosed)
+        let manager = makeManager(defaults: suite)
+        manager.activate(duration: nil)
+        manager.deactivate()
+        manager.clearLidClosedFlag()
+        XCTAssertEqual(lidStub.writes, [true, false], "the marker is gone, so no second clear runs")
+    }
+
+    func test_reconcileClearsFlagLeftByPreviousRun() {
+        let suite = beginLidTest()
+        suite.set(true, forKey: Constants.Defaults.noSleepLidClosedApplied)
+        let manager = makeManager(defaults: suite)
+        manager.reconcileLidClosedFlag()
+        XCTAssertEqual(lidStub.writes, [false])
+        XCTAssertFalse(suite.bool(forKey: Constants.Defaults.noSleepLidClosedApplied))
+    }
+
+    func test_reconcileDoesNothingWithoutMarker() {
+        let suite = beginLidTest()
+        let manager = makeManager(defaults: suite)
+        manager.reconcileLidClosedFlag()
+        XCTAssertEqual(lidStub.writes, [])
+    }
+
+    func test_reconcileLeavesFlagAloneWhileActive() {
+        let suite = beginLidTest()
+        suite.set(true, forKey: Constants.Defaults.noSleepLidClosed)
+        let manager = makeManager(defaults: suite)
+        manager.activate(duration: nil)
+        manager.reconcileLidClosedFlag()
+        XCTAssertEqual(lidStub.writes, [true], "active session keeps its flag")
+    }
+
+    func test_applyLidFlagDoesNothingWhenInactive() {
+        let suite = beginLidTest()
+        suite.set(true, forKey: Constants.Defaults.noSleepLidClosed)
+        let manager = makeManager(defaults: suite)
+        manager.applyLidClosedFlag()
+        XCTAssertEqual(lidStub.writes, [])
+    }
+
+    func test_applyLidFlagClearsWhenPreferenceSwitchedOff() {
+        let suite = beginLidTest()
+        suite.set(true, forKey: Constants.Defaults.noSleepLidClosed)
+        let manager = makeManager(defaults: suite)
+        manager.activate(duration: nil)
+        suite.set(false, forKey: Constants.Defaults.noSleepLidClosed)
+        manager.applyLidClosedFlag()
+        XCTAssertEqual(lidStub.writes, [true, false])
+    }
+
+    func test_applyLidFlagIgnoredWhenFeatureDisabled() {
+        let suite = beginLidTest()
+        suite.set(false, forKey: Constants.Defaults.featureNoSleep)
+        suite.set(true, forKey: Constants.Defaults.noSleepLidClosed)
+        let manager = makeManager(defaults: suite)
+        manager.activate(duration: nil)
+        XCTAssertEqual(lidStub.writes, [])
     }
 
     // MARK: - Initial State

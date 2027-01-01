@@ -28,6 +28,7 @@ enum AppViewScenarios {
         await run("appearance") { try await appearance(context) }
         await run("nosleep tails") { try await nosleepTails(context) }
         await run("nosleep permissions") { try await nosleepPermissions(context) }
+        await run("nosleep lid closed") { try await nosleepLidClosed(context) }
         await run("menus") { try await menus(context) }
         await run("preferences") { try await preferences(context) }
         await run("local models") { try await localModels(context) }
@@ -593,6 +594,101 @@ enum AppViewScenarios {
             await settle()
         }
         try context.expect(host.text.contains("Resetting…") == false, "Throwing reset still clears the flag")
+    }
+
+    /// NoSleepTab lid-closed tickbox. The admin prompt and the sudoers check
+    /// both route through init seams, so nothing here writes a system file or
+    /// raises a password dialog: each outcome shows what the tickbox does with
+    /// it, and the preference only ends up on when the rule is in place.
+    private static func nosleepLidClosed(_ context: CoverageContext) async throws {
+        let cases: [(name: String, outcomes: [LidSleepSuppressor.AccessOutcome])] = [
+            ("already allowed", [.allowed]),
+            ("installed after prompt", [.installed]),
+            ("refused", [.refused, .allowed]),
+            ("failed", [.failed, .allowed])
+        ]
+        for testCase in cases {
+            let defaults = try context.defaults("nosleep-lid-\(testCase.name)")
+            defaults.set(true, forKey: Constants.Defaults.featureNoSleep)
+            defaults.set(false, forKey: Constants.Defaults.noSleepLidClosed)
+            var remaining = testCase.outcomes
+            var notices: [String] = []
+            let host = Hosted(
+                NoSleepTab(
+                    accessibilityStatus: { true },
+                    requestLidSleepAccess: {
+                        // First press answers the case outcome, later presses
+                        // answer allowed so the retry path is covered without
+                        // repeating a refusal forever.
+                        remaining.count > 1 ? remaining.removeFirst() : (remaining.first ?? .allowed)
+                    },
+                    lidAccessDeniedNotice: { notices.append($0) }
+                ).defaultAppStorage(defaults),
+                size: NSSize(width: 800, height: 1100)
+            )
+            defer { host.close() }
+            await settle()
+            try host.render(context)
+            try context.expect(host.text.contains("Lid Closed"), "Lid Closed section renders")
+            try context.expect(host.text.contains("Keep running with the lid closed"), "Tickbox labeled")
+            try context.expect(host.text.contains("Needs a one-time admin approval"), "Off state explains the approval")
+
+            let outcome = testCase.outcomes[0]
+            if outcome == .allowed || outcome == .installed {
+                // A real press: the toggle flips and stays on, so the shared
+                // press helper's value-change assertion holds.
+                try host.press("Keep running with the lid closed", context)
+                await settle()
+                await settle()
+                try context.equal(defaults.bool(forKey: Constants.Defaults.noSleepLidClosed), true, "\(testCase.name) leaves the tickbox on")
+                try context.expect(notices.isEmpty, "\(testCase.name) raises no notice")
+                try context.expect(host.text.contains("While NoSleep is active"), "On state explains the effect")
+
+                // Turning it off must clear the preference and post no notice.
+                try host.press("Keep running with the lid closed", context)
+                await settle()
+                await settle()
+                try context.equal(defaults.bool(forKey: Constants.Defaults.noSleepLidClosed), false, "\(testCase.name) turns the tickbox back off")
+                try context.expect(host.text.contains("Needs a one-time admin approval"), "Off state comes back")
+            } else {
+                // A refusal or failed install rolls the value straight back, so
+                // the press helper would read it as a dead control (it samples
+                // the value after the handler ran). The write goes through
+                // defaults instead, which is the same onChange path the
+                // keyboard and the binding both use.
+                defaults.set(true, forKey: Constants.Defaults.noSleepLidClosed)
+                await settle()
+                await settle()
+                try context.equal(defaults.bool(forKey: Constants.Defaults.noSleepLidClosed), false, "\(testCase.name) returns the tickbox to off")
+                try context.equal(notices.count, 1, "\(testCase.name) explains itself once")
+                try context.expect(
+                    notices[0].contains(outcome == .refused ? "needs admin approval" : "Could not install the sleep permission"),
+                    "\(testCase.name) notice names the cause"
+                )
+                try context.expect(host.text.contains("Needs a one-time admin approval"), "Off state text stays after \(testCase.name)")
+
+                // A later attempt with access allowed must still work.
+                defaults.set(true, forKey: Constants.Defaults.noSleepLidClosed)
+                await settle()
+                await settle()
+                try context.equal(defaults.bool(forKey: Constants.Defaults.noSleepLidClosed), true, "Retry after \(testCase.name) succeeds")
+            }
+        }
+
+        // Feature kill-switch disables the tickbox with the rest of the tab.
+        let disabled = try context.defaults("nosleep-lid-disabled")
+        disabled.set(false, forKey: Constants.Defaults.featureNoSleep)
+        let host = Hosted(
+            NoSleepTab(accessibilityStatus: { true }, requestLidSleepAccess: { .allowed }, lidAccessDeniedNotice: { _ in })
+                .defaultAppStorage(disabled),
+            size: NSSize(width: 800, height: 1100)
+        )
+        defer { host.close() }
+        await settle()
+        try host.render(context)
+        let control = host.control("Keep running with the lid closed")
+        try context.expect(control != nil, "Disabled tickbox still renders")
+        try context.expect(control?.isAccessibilityEnabled() == false, "Feature kill-switch disables the tickbox")
     }
 
     private static func menus(_ context: CoverageContext) async throws {

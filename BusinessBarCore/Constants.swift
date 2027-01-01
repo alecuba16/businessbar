@@ -2,6 +2,7 @@ import Foundation
 
 public extension Notification.Name {
     static let noSleepSimulateActivityChanged = Notification.Name("com.businessbar.noSleepSimulateActivityChanged")
+    static let noSleepLidClosedChanged = Notification.Name("com.businessbar.noSleepLidClosedChanged")
     static let businessBarPreferencesDidChange = Notification.Name("com.businessbar.preferencesDidChange")
     /// Posted after a refresh when events appear that no previous fetch saw.
     /// userInfo["events"] holds the newly seen [CalendarEvent].
@@ -49,6 +50,9 @@ enum Constants {
         static let noSleepDefaultDuration = "noSleepDefaultDuration"
         static let noSleepActivateOnStart = "noSleepActivateOnStart"
         static let noSleepDeactivateOnSleep = "noSleepDeactivateOnSleep"
+        static let noSleepLidClosed = "noSleepLidClosed"
+        /// Marker: this app set the kernel lid-sleep flag and still owes a clear.
+        static let noSleepLidClosedApplied = "noSleepLidClosedApplied"
         static let noSleepSimulateActivity = "noSleepSimulateActivity"
         static let activityCheckInterval = "activityCheckInterval"
         static let activityIdleMultiplier = "activityIdleMultiplier"

@@ -5,6 +5,10 @@ All notable changes to BusinessBar will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Added
+- NoSleep can keep the Mac running with the lid closed. A new tickbox in the NoSleep tab asks once for admin approval and installs `/etc/sudoers.d/businessbar-sleep`, a drop-in that permits only `pmset -a disablesleep 0` and `pmset -a disablesleep 1` without a password; the alias carries those two commands and nothing else. Decline the prompt or let the install fail and the tickbox returns to off. With the rule in place the kernel flag follows NoSleep: setting on activation, cleared on deactivate, on expiry, and when the app quits. A flag left set by a run that ended uncleanly is cleared at the next launch, and a flag set by hand outside BusinessBar is never touched
+
 ## [1.8.11] - 2026-12-24
 ### Fixed
 - Events in the Today and Tomorrow list can now be dismissed without a meeting link. The row used to get its Dismiss submenu only when it had a link, so a plain calendar entry had nothing to click and no way to hide it. Dismiss never depended on the link, so every row carries the submenu now
