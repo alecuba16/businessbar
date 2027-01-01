@@ -104,7 +104,7 @@ final class StatusBarController: NSObject {
     private var cachedNoSleepTimedIcon: NSImage?
     /// Tracks the last-rendered badge image per app to avoid redundant CIFilter work.
     /// Includes the indicator scale so changing only the bubble size re-renders.
-    private var renderedBadgeImages: [String: (badge: BadgeValue?, indicatorScale: CGFloat, image: NSImage)] = [:]
+    private var renderedBadgeImages: [String: (badge: BadgeValue?, indicatorScale: CGFloat, grayscale: Bool, image: NSImage)] = [:]
 
     private let meetingManager: MeetingManager
     private let badgeManager: BadgeManager
@@ -152,6 +152,11 @@ final class StatusBarController: NSObject {
             return value
         }
         return true
+    }
+
+    /// Whether an app with no badge drops its color, the Grayscale toggle.
+    private var grayscaleWhenIdle: Bool {
+        isFeatureEnabled(Constants.Defaults.grayscaleWhenNoNotifications)
     }
 
     /// Width of each badge status item is derived from the selected icon size
@@ -732,8 +737,9 @@ final class StatusBarController: NSObject {
             guard let icon = app.icon else { continue }
 
             let badge = badges[bundleID]
+            let grayscale = badge == nil && grayscaleWhenIdle
             let cached = renderedBadgeImages[bundleID]
-            if cached?.badge == badge, cached?.indicatorScale == indicatorScale, button.image != nil {
+            if cached?.badge == badge, cached?.indicatorScale == indicatorScale, cached?.grayscale == grayscale, button.image != nil {
                 continue
             }
 
@@ -745,10 +751,10 @@ final class StatusBarController: NSObject {
             case .some(.unknown):
                 newImage = resized(icon, to: iconRect).withDot(indicatorScale: indicatorScale)
             case .none:
-                newImage = resized(icon, to: iconRect).grayscalePreservingAlpha()
+                newImage = grayscale ? resized(icon, to: iconRect).grayscalePreservingAlpha() : resized(icon, to: iconRect)
             }
             button.image = newImage
-            renderedBadgeImages[bundleID] = (badge: badge, indicatorScale: indicatorScale, image: newImage)
+            renderedBadgeImages[bundleID] = (badge: badge, indicatorScale: indicatorScale, grayscale: grayscale, image: newImage)
         }
     }
 

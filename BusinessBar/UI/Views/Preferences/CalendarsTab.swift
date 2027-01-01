@@ -276,8 +276,8 @@ struct CalendarsTab: View {
                 .onChange(of: titleMaxLength) { _, _ in notifyPreferencesChanged() }
 
                 Picker("Event time format:", selection: $timeFormat) {
-                    Text("Relative (\"in 12m\" / \"now (25m left)\")").tag("relative")
-                    Text("Absolute (\"10:00\")").tag("absolute")
+                    Text("Relative (\"in 12m\" / \"(ends 25m)\")").tag("relative")
+                    Text("Absolute (\"(10:00-10:30)\")").tag("absolute")
                 }
                 .pickerStyle(.radioGroup)
                 .onChange(of: timeFormat) { _, _ in notifyPreferencesChanged() }
@@ -314,6 +314,7 @@ struct CalendarsTab: View {
                 .background(Color(nsColor: .controlBackgroundColor))
                 .clipShape(RoundedRectangle(cornerRadius: 6))
             }
+            .disabled(!canEditCalendarConfig)
 
             Section("Recently Added") {
                 Picker("Events to list:", selection: Binding(
@@ -674,7 +675,8 @@ struct CalendarsTab: View {
 
     /// One-line status bar sample that follows the title and time settings.
     private var previewMeetingText: String {
-        let truncated = "Team Standup".truncated(to: titleMaxLength)
+        let sample = "Quarterly Platform Architecture Review Meeting"
+        let truncated = sample.truncated(to: titleMaxLength)
         switch timeFormat {
         case "relative":
             if timeRoundingThreshold > 0 && timeRoundingThreshold <= 1 {

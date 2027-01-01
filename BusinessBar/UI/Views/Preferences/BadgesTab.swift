@@ -160,7 +160,7 @@ struct BadgesTab: View {
                 Toggle("Grayscale when no notifications", isOn: $grayscaleWhenNoNotifications)
                     .onChange(of: grayscaleWhenNoNotifications) { _, _ in notifyPreferencesChanged() }
 
-                Text("When enabled, badge icons appear desaturated until a notification is present.")
+                Text("When enabled, an app icon with no notifications drops its color in the menu bar.")
                     .font(.caption)
                     .foregroundColor(.secondary)
 
@@ -192,7 +192,6 @@ struct BadgesTab: View {
                     HStack(spacing: 16) {
                         badgePreview(count: 0, label: "No badge")
                         badgePreview(count: 3, label: "3 notifications")
-                        badgePreview(count: 0, label: "No badge (grayscale)", forceGrayscale: true)
                     }
                 }
                 .padding(.top, 4)
@@ -259,7 +258,7 @@ struct BadgesTab: View {
     /// Sample badge icon matching the chosen icon size, indicator size, and
     /// grayscale rule.
     @ViewBuilder
-    private func badgePreview(count: Int, label: String, forceGrayscale: Bool = false) -> some View {
+    private func badgePreview(count: Int, label: String) -> some View {
         VStack(spacing: 6) {
             let size: CGFloat = badgeIconSize == "medium" ? 18 : 14
             let indicatorScale: CGFloat = badgeIndicatorSize == "small" ? 0.8 : (badgeIndicatorSize == "large" ? 1.4 : 1)
@@ -269,12 +268,7 @@ struct BadgesTab: View {
                     .fill(Color(nsColor: .controlBackgroundColor))
                     .frame(width: size + 8, height: size + 8)
 
-                if forceGrayscale || (count == 0 && grayscaleWhenNoNotifications) {
-                    Image(systemName: "app.fill")
-                        .resizable()
-                        .frame(width: size, height: size)
-                        .foregroundColor(.secondary)
-                } else if count > 0 {
+                if count > 0 {
                     ZStack(alignment: .topTrailing) {
                         Image(systemName: "app.fill")
                             .resizable()
@@ -293,7 +287,7 @@ struct BadgesTab: View {
                     Image(systemName: "app.fill")
                         .resizable()
                         .frame(width: size, height: size)
-                        .foregroundColor(.secondary)
+                        .foregroundColor(grayscaleWhenNoNotifications ? .secondary : .accentColor)
                 }
             }
 
