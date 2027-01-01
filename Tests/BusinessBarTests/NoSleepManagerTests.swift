@@ -20,6 +20,7 @@ final class NoSleepManagerTests: XCTestCase {
         var writes: [Bool] = []
     }
     private var lidStub = LidStub()
+    private var thermalNow = ProcessInfo.ThermalState.nominal
 
     /// The shim runner calls `setUp` once per suite, not per test, so every
     /// lid test starts from `beginLidTest()` and takes its own defaults suite:
@@ -28,6 +29,7 @@ final class NoSleepManagerTests: XCTestCase {
     private func beginLidTest(ruleInstalled: Bool = true) -> UserDefaults {
         lidStub = LidStub()
         lidStub.hasAccess = ruleInstalled
+        thermalNow = .nominal
         let name = "com.businessbar.tests.lid.\(UUID().uuidString)"
         let value = UserDefaults(suiteName: name)!
         addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: name) }
@@ -52,7 +54,8 @@ final class NoSleepManagerTests: XCTestCase {
                        trust: { false }, now: { self.clock },
                        schedule: { interval, _ in Timer(timeInterval: interval, repeats: false) { _ in } },
                        activateSleep: { _ in }, deactivateSleep: {}, startActivity: {}, stopActivity: {},
-                       lidSleep: makeSuppressor())
+                       lidSleep: makeSuppressor(),
+                       thermalState: { [self] in thermalNow })
     }
 
     // MARK: - Lid-closed keep awake
@@ -171,6 +174,61 @@ final class NoSleepManagerTests: XCTestCase {
         let manager = makeManager(defaults: suite)
         manager.activate(duration: nil)
         XCTAssertEqual(lidStub.writes, [])
+    }
+
+    // MARK: - Thermal guard
+
+    func test_thermalPressureReleasesLidFlagOnActivate() {
+        let suite = beginLidTest()
+        suite.set(true, forKey: Constants.Defaults.noSleepLidClosed)
+        thermalNow = .serious
+        let manager = makeManager(defaults: suite)
+        manager.activate(duration: nil)
+        XCTAssertEqual(lidStub.writes, [], "serious heat never sets the flag")
+        XCTAssertFalse(suite.bool(forKey: Constants.Defaults.noSleepLidClosedApplied))
+    }
+
+    func test_fairThermalStateStillHoldsLidClosed() {
+        let suite = beginLidTest()
+        suite.set(true, forKey: Constants.Defaults.noSleepLidClosed)
+        thermalNow = .fair
+        let manager = makeManager(defaults: suite)
+        manager.activate(duration: nil)
+        XCTAssertEqual(lidStub.writes, [true], "fair is not enough to release the hold")
+    }
+
+    func test_criticalThermalPressureReleasesLidFlag() {
+        let suite = beginLidTest()
+        suite.set(true, forKey: Constants.Defaults.noSleepLidClosed)
+        thermalNow = .critical
+        let manager = makeManager(defaults: suite)
+        manager.activate(duration: nil)
+        XCTAssertEqual(lidStub.writes, [])
+    }
+
+    func test_thermalPressureClearsFlagAlreadySet() {
+        let suite = beginLidTest()
+        suite.set(true, forKey: Constants.Defaults.noSleepLidClosed)
+        let manager = makeManager(defaults: suite)
+        manager.activate(duration: nil)
+        XCTAssertEqual(lidStub.writes, [true])
+        thermalNow = .serious
+        manager.applyLidClosedFlag()
+        XCTAssertEqual(lidStub.writes, [true, false], "heat releases the flag it was holding")
+        XCTAssertFalse(suite.bool(forKey: Constants.Defaults.noSleepLidClosedApplied))
+    }
+
+    func test_flagComesBackAfterCoolingDown() {
+        let suite = beginLidTest()
+        suite.set(true, forKey: Constants.Defaults.noSleepLidClosed)
+        let manager = makeManager(defaults: suite)
+        manager.activate(duration: nil)
+        thermalNow = .serious
+        manager.applyLidClosedFlag()
+        thermalNow = .nominal
+        manager.applyLidClosedFlag()
+        XCTAssertEqual(lidStub.writes, [true, false, true], "cooling re-applies the hold")
+        XCTAssertTrue(suite.bool(forKey: Constants.Defaults.noSleepLidClosedApplied))
     }
 
     // MARK: - Initial State

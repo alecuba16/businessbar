@@ -36,7 +36,9 @@ public final class NoSleepManager: ObservableObject {
     private let startActivity: () -> Void
     private let stopActivity: () -> Void
     private let lidSleep: LidSleepSuppressor
+    private let thermalState: () -> ProcessInfo.ThermalState
     private var durationTimer: Timer?
+    private var thermalObserver: NSObjectProtocol?
     private var cancellables = Set<AnyCancellable>()
     private var lastFeatureState: Bool
     private var isFeatureEnabled: Bool {
@@ -60,10 +62,12 @@ public final class NoSleepManager: ObservableObject {
                 deactivateSleep: (() -> Void)? = nil,
                 startActivity: (() -> Void)? = nil,
                 stopActivity: (() -> Void)? = nil,
-                lidSleep: LidSleepSuppressor = .live) {
+                lidSleep: LidSleepSuppressor = .live,
+                thermalState: @escaping () -> ProcessInfo.ThermalState = { ProcessInfo.processInfo.thermalState }) {
         precondition((activateSleep == nil) == (deactivateSleep == nil), "activateSleep and deactivateSleep must be supplied together")
         precondition((startActivity == nil) == (stopActivity == nil), "startActivity and stopActivity must be supplied together")
         self.lidSleep = lidSleep
+        self.thermalState = thermalState
         self.defaults = defaults
         self.notifications = notifications
         self.workspace = workspace
@@ -81,11 +85,15 @@ public final class NoSleepManager: ObservableObject {
         setupSleepObserver()
         setupSimulateActivityObserver()
         setupLidClosedObserver()
+        setupThermalObserver()
         setupFeatureObserver()
     }
 
     deinit {
         durationTimer?.invalidate()
+        if let thermalObserver {
+            NotificationCenter.default.removeObserver(thermalObserver)
+        }
         let cleanup = deactivateSleep
         let stop = stopActivity
         Task { @MainActor in
@@ -199,6 +207,16 @@ public final class NoSleepManager: ObservableObject {
             .store(in: &cancellables)
     }
 
+    /// True when the Mac is under enough thermal pressure that sleep must be
+    /// allowed through. `disablesleep` blocks every sleep trigger including
+    /// the thermal one, so the flag is dropped while this holds: the lid
+    /// still does not sleep the Mac at nominal and fair, but serious or
+    /// critical heat wins over the lid-closed hold. Compared by raw value so
+    /// any state Apple adds above critical also counts as hot, the safe side.
+    private var thermalPressureBlocksLidHold: Bool {
+        thermalState().rawValue >= ProcessInfo.ThermalState.serious.rawValue
+    }
+
     /// Apply the current `noSleepLidClosed` preference.
     ///
     /// The kernel flag is only written while NoSleep is active: the tickbox
@@ -208,6 +226,13 @@ public final class NoSleepManager: ObservableObject {
     public func applyLidClosedFlag() {
         guard isFeatureEnabled, isActive else { return }
         guard defaults.bool(forKey: Constants.Defaults.noSleepLidClosed) else {
+            clearLidClosedFlag()
+            return
+        }
+        // Heat beats the lid-closed hold: release the flag so the thermal
+        // sleep macOS wants actually happens.
+        guard !thermalPressureBlocksLidHold else {
+            Self.logger.warning("lid-closed keep awake paused: thermal pressure")
             clearLidClosedFlag()
             return
         }
@@ -248,6 +273,20 @@ public final class NoSleepManager: ObservableObject {
                 }
             }
             .store(in: &cancellables)
+    }
+
+    /// Watches thermal pressure so the lid-closed hold releases when the Mac
+    /// runs hot and comes back once it cools down.
+    private func setupThermalObserver() {
+        thermalObserver = NotificationCenter.default.addObserver(
+            forName: ProcessInfo.thermalStateDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.applyLidClosedFlag()
+            }
+        }
     }
 
     /// Apply the current `noSleepSimulateActivity` preference.

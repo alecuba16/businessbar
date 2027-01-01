@@ -135,7 +135,7 @@ struct NoSleepTab: View {
                     }
 
                 Text(lidClosed
-                     ? "While NoSleep is active the Mac keeps running with the lid shut. It will not sleep on battery or from heat."
+                     ? "While NoSleep is active the Mac keeps running with the lid shut, on battery too. If the Mac gets hot enough to need sleep, it sleeps anyway."
                      : "Needs a one-time admin approval to allow the sleep flag to be set.")
                     .font(.caption)
                     .foregroundColor(.secondary)
