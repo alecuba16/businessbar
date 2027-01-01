@@ -41,6 +41,7 @@ enum CoreSystemScenarios {
         try discoveryAndIcons(context)
         try await noSleep(context)
         try lidSleepSuppressor(context)
+        try await noSleepLidClosed(context)
         try assertionsAndActivity(context)
     }
 
@@ -549,6 +550,84 @@ enum CoreSystemScenarios {
             LidSleepSuppressor.promptRuleInstall(user: "someone", rulePath: "/tmp/unused-rule", osascriptPath: "/nonexistent/osascript"),
             .failed, "unspawnable prompt means failed"
         )
+    }
+
+    /// NoSleepManager lid-closed paths: the flag follows activation and
+    /// deactivation, and the preference observer reaches applyLidClosedFlag.
+    private static func noSleepLidClosed(_ c: CoverageContext) async throws {
+        let notifications = NotificationCenter()
+        let defaults = try c.defaults("nosleep-lid-manager")
+        defaults.set(true, forKey: Constants.Defaults.featureNoSleep)
+        var rulePresent = true
+        var writes: [Bool] = []
+        let suppressor = LidSleepSuppressor(
+            ruleCheck: { rulePresent },
+            promptInstall: { .allowed },
+            applyFlag: { writes.append($0); return true },
+            readFlag: { false }
+        )
+        let manager = NoSleepManager(
+            defaults: defaults,
+            notifications: notifications,
+            workspace: NotificationCenter(),
+            trust: { false },
+            now: { Date(timeIntervalSince1970: 1_800_000_000) },
+            schedule: { interval, action in Timer(timeInterval: interval, repeats: false) { _ in action() } },
+            activateSleep: { _ in },
+            deactivateSleep: {},
+            startActivity: {},
+            stopActivity: {},
+            lidSleep: suppressor
+        )
+
+        // Preference on, rule present: activation writes the flag and records
+        // that this app owns it.
+        defaults.set(true, forKey: Constants.Defaults.noSleepLidClosed)
+        manager.activate(duration: nil)
+        try c.equal(writes, [true], "activation writes the kernel flag")
+        try c.expect(defaults.bool(forKey: Constants.Defaults.noSleepLidClosedApplied), "app records ownership of the flag")
+
+        // Deactivation clears the flag it set.
+        manager.deactivate()
+        try c.equal(writes, [true, false], "deactivation clears the flag")
+        try c.expect(!defaults.bool(forKey: Constants.Defaults.noSleepLidClosedApplied), "ownership cleared with the flag")
+
+        // Missing rule: activation skips the write instead of prompting.
+        defaults.set(true, forKey: Constants.Defaults.noSleepLidClosed)
+        rulePresent = false
+        manager.activate(duration: nil)
+        try c.equal(writes, [true, false], "missing rule skips the write")
+        try c.expect(!defaults.bool(forKey: Constants.Defaults.noSleepLidClosedApplied), "no ownership without a write")
+        manager.deactivate()
+
+        // Preference off: activation clears instead of setting.
+        rulePresent = true
+        defaults.set(false, forKey: Constants.Defaults.noSleepLidClosed)
+        manager.activate(duration: nil)
+        try c.equal(writes, [true, false], "preference off writes nothing on activation")
+        manager.deactivate()
+
+        // Reconcile at launch clears a flag left by an unclean run.
+        defaults.set(true, forKey: Constants.Defaults.noSleepLidClosedApplied)
+        manager.reconcileLidClosedFlag()
+        try c.equal(writes, [true, false, false], "reconcile clears a stale flag")
+        try c.expect(!defaults.bool(forKey: Constants.Defaults.noSleepLidClosedApplied), "stale ownership cleared")
+        // Active manager refuses to reconcile.
+        defaults.set(true, forKey: Constants.Defaults.noSleepLidClosed)
+        manager.activate(duration: nil)
+        defaults.set(true, forKey: Constants.Defaults.noSleepLidClosedApplied)
+        manager.reconcileLidClosedFlag()
+        try c.expect(defaults.bool(forKey: Constants.Defaults.noSleepLidClosedApplied), "active manager keeps its own flag")
+
+        // The preference observer reaches applyLidClosedFlag through the main
+        // actor Task hop while the manager is active.
+        let before = writes.count
+        notifications.post(name: .noSleepLidClosedChanged, object: nil)
+        for _ in 0..<50 where writes.count == before {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        try c.expect(writes.count > before, "observer re-applies the flag while active")
+        manager.deactivate()
     }
 
     private static func assertionsAndActivity(_ c: CoverageContext) throws {
