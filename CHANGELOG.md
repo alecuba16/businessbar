@@ -5,7 +5,7 @@ All notable changes to BusinessBar will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.9.1] - 2027-01-01
 ### Fixed
 - The lid-closed keep awake no longer holds the Mac awake when it runs hot. `pmset disablesleep` is one flag that refuses every sleep trigger, the thermal one included, so nothing released it under heat. NoSleep now watches thermal pressure and, once it reaches serious, drops both sleep blocks, the `pmset` flag and its own idle sleep assertion, then restores them when the state drops below serious. The session stays active through the pause so the timer and the menu keep their state. At nominal and fair the Mac still stays awake with the lid shut
 
