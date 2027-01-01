@@ -40,6 +40,8 @@ enum CoreSystemScenarios {
         try await monitorRealObserver(context)
         try discoveryAndIcons(context)
         try await noSleep(context)
+        try lidSleepSuppressor(context)
+        try await noSleepLidClosed(context)
         try assertionsAndActivity(context)
     }
 
@@ -420,6 +422,223 @@ enum CoreSystemScenarios {
             try c.expect(!mode.description.isEmpty, "sleep mode description")
             try c.expect(CFStringGetLength(mode.assertionType) > 0, "sleep assertion type")
         }
+    }
+
+    /// Lid-sleep suppressor: the sudoers rule body, its ownership and
+    /// permission checks, the prompt outcomes, and the two pmset writes.
+    /// Nothing here touches the real /etc/sudoers.d or runs pmset: the rule is
+    /// staged in a temp dir owned by the test user and sudo is a stub script.
+    private static func lidSleepSuppressor(_ c: CoverageContext) throws {
+        let body = LidSleepSuppressor.ruleBody(user: "someone")
+        try c.expect(body.contains("Cmnd_Alias BUSINESSBAR_LID_SLEEP = /usr/bin/pmset -a disablesleep 0, /usr/bin/pmset -a disablesleep 1"), "rule alias scoped to the two pmset commands")
+        try c.expect(body.contains("someone ALL=(root) NOPASSWD: BUSINESSBAR_LID_SLEEP"), "rule grants the alias to the user")
+        try c.expect(!body.contains("NOPASSWD: ALL") && !body.contains("NOPASSWD:ALL"), "no blanket grant in the drop-in")
+        try c.expect(LidSleepSuppressor.ruleBodyGrantsLidSleep(body, user: "someone"), "own body recognized")
+        try c.expect(!LidSleepSuppressor.ruleBodyGrantsLidSleep(body, user: "other"), "other user not recognized")
+        try c.expect(
+            !LidSleepSuppressor.ruleBodyGrantsLidSleep(body.replacingOccurrences(of: "disablesleep 1", with: "disablesleep 1, /usr/bin/pmset -a sleep 0"), user: "someone"),
+            "widened alias rejected"
+        )
+
+        let command = LidSleepSuppressor.installShellCommand(temporaryPath: "/tmp/staged", rulePath: "/etc/sudoers.d/businessbar-sleep")
+        try c.expect(command.hasPrefix("/usr/sbin/visudo -c -f /tmp/staged &&"), "install validates first")
+        try c.expect(command.contains("/usr/bin/install -m 440 -o root -g wheel"), "install sets mode and ownership")
+        try c.expect(
+            LidSleepSuppressor.installAppleScript(shellCommand: "true").contains("with administrator privileges"),
+            "prompt wrapper asks for admin rights"
+        )
+
+        // Rule presence: staged in a temp dir the test user owns, passing
+        // its own uid as the expected owner so the ownership check runs.
+        let root = try c.temporaryDirectory("lid-rule")
+        let rule = root.appendingPathComponent("businessbar-sleep")
+        let uid = Int(getuid())
+        try c.expect(!LidSleepSuppressor.ruleInstalled(at: rule.path, user: "someone", ownerUID: uid), "missing rule reads absent")
+        try body.write(to: rule, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o440], ofItemAtPath: rule.path)
+        try c.expect(LidSleepSuppressor.ruleInstalled(at: rule.path, user: "someone", ownerUID: uid), "matching rule reads present")
+        try FileManager.default.setAttributes([.posixPermissions: 0o660], ofItemAtPath: rule.path)
+        try c.expect(!LidSleepSuppressor.ruleInstalled(at: rule.path, user: "someone", ownerUID: uid), "group-writable rule refused")
+        try FileManager.default.setAttributes([.posixPermissions: 0o446], ofItemAtPath: rule.path)
+        try c.expect(!LidSleepSuppressor.ruleInstalled(at: rule.path, user: "someone", ownerUID: uid), "world-writable rule refused")
+        try FileManager.default.setAttributes([.posixPermissions: 0o440], ofItemAtPath: rule.path)
+        try c.expect(!LidSleepSuppressor.ruleInstalled(at: rule.path, user: "someone", ownerUID: uid + 1), "foreign-owned rule refused")
+        try "someone ALL=(root) NOPASSWD: ALL".write(to: rule, atomically: true, encoding: .utf8)
+        try c.expect(!LidSleepSuppressor.ruleInstalled(at: rule.path, user: "someone", ownerUID: uid), "wider body refused")
+
+        // Seam: access check, prompt outcomes, and flag writes.
+        var prompts = 0
+        var writes: [Bool] = []
+        var accepted = true
+        var flag = false
+        var hasRule = true
+        var promptOutcome = LidSleepSuppressor.AccessOutcome.installed
+        let suppressor = LidSleepSuppressor(
+            ruleCheck: { hasRule },
+            promptInstall: { prompts += 1; return promptOutcome },
+            applyFlag: { writes.append($0); return accepted },
+            readFlag: { flag }
+        )
+        try c.expect(suppressor.hasAccess, "existing rule reports access")
+        try c.equal(suppressor.ensureAccess(), .allowed, "existing rule never prompts")
+        try c.equal(prompts, 0, "no prompt when the rule exists")
+        hasRule = false
+        try c.equal(suppressor.ensureAccess(), .installed, "missing rule prompts")
+        try c.equal(prompts, 1, "prompt ran once")
+        promptOutcome = .refused
+        try c.equal(suppressor.ensureAccess(), .refused, "refusal propagated")
+        promptOutcome = .failed
+        try c.equal(suppressor.ensureAccess(), .failed, "failure propagated")
+
+        try c.expect(suppressor.setEnabled(true), "accepted write reports success")
+        accepted = false
+        try c.expect(!suppressor.setEnabled(false), "rejected write reports failure")
+        try c.equal(writes, [true, false], "both directions written")
+        flag = true
+        try c.expect(suppressor.isFlagSet, "kernel read mirrored")
+        flag = false
+        try c.expect(!suppressor.isFlagSet, "kernel read mirrored when clear")
+
+        // The live kernel read needs no privilege and must answer a bool.
+        _ = LidSleepSuppressor.live.isFlagSet
+        _ = LidSleepSuppressor.live.hasAccess
+
+        // pmset writes through a stub sudo so no real flag is written.
+        let log = root.appendingPathComponent("sudo-args.txt")
+        let stub = root.appendingPathComponent("sudo-stub")
+        try "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"\(log.path)\"\nexit 0\n"
+            .write(to: stub, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: stub.path)
+        try c.expect(LidSleepSuppressor.runPMset(enabled: true, sudoPath: stub.path), "stub sudo accepts the write")
+        let onArguments = try String(contentsOf: log, encoding: .utf8).split(separator: "\n").map(String.init)
+        try c.equal(onArguments, ["-n", "/usr/bin/pmset", "-a", "disablesleep", "1"], "exact on arguments")
+        try c.expect(LidSleepSuppressor.runPMset(enabled: false, sudoPath: stub.path), "stub sudo accepts the clear")
+        let offArguments = try String(contentsOf: log, encoding: .utf8).split(separator: "\n").map(String.init)
+        try c.equal(offArguments, ["-n", "/usr/bin/pmset", "-a", "disablesleep", "0"], "exact off arguments")
+
+        let failing = root.appendingPathComponent("sudo-fail")
+        try "#!/bin/sh\nexit 1\n".write(to: failing, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: failing.path)
+        try c.expect(!LidSleepSuppressor.runPMset(enabled: true, sudoPath: failing.path), "nonzero sudo exit reports failure")
+        try c.expect(!LidSleepSuppressor.runPMset(enabled: true, sudoPath: "/nonexistent/sudo"), "unspawnable sudo reports failure")
+
+        // Prompt wrapper outcomes from stub osascripts.
+        let acceptedPrompt = root.appendingPathComponent("osascript-ok")
+        try "#!/bin/sh\nexit 0\n".write(to: acceptedPrompt, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: acceptedPrompt.path)
+        try c.equal(
+            LidSleepSuppressor.promptRuleInstall(user: "someone", rulePath: "/tmp/unused-rule", osascriptPath: acceptedPrompt.path),
+            .installed, "zero exit means installed"
+        )
+        let cancelledPrompt = root.appendingPathComponent("osascript-cancel")
+        try "#!/bin/sh\necho 'execution error: User canceled. (-128)' >&2\nexit 1\n"
+            .write(to: cancelledPrompt, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: cancelledPrompt.path)
+        try c.equal(
+            LidSleepSuppressor.promptRuleInstall(user: "someone", rulePath: "/tmp/unused-rule", osascriptPath: cancelledPrompt.path),
+            .refused, "cancel wording means refused"
+        )
+        let failedPrompt = root.appendingPathComponent("osascript-fail")
+        try "#!/bin/sh\necho 'visudo: parse error' >&2\nexit 1\n"
+            .write(to: failedPrompt, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: failedPrompt.path)
+        try c.equal(
+            LidSleepSuppressor.promptRuleInstall(user: "someone", rulePath: "/tmp/unused-rule", osascriptPath: failedPrompt.path),
+            .failed, "other error means failed"
+        )
+        try c.equal(
+            LidSleepSuppressor.promptRuleInstall(user: "someone", rulePath: "/tmp/unused-rule", osascriptPath: "/nonexistent/osascript"),
+            .failed, "unspawnable prompt means failed"
+        )
+        // Staging into a directory that does not exist fails the write before
+        // osascript is ever spawned.
+        try c.equal(
+            LidSleepSuppressor.promptRuleInstall(
+                user: "someone",
+                rulePath: "/tmp/unused-rule",
+                osascriptPath: acceptedPrompt.path,
+                temporaryDirectory: root.appendingPathComponent("missing-dir").path + "/"
+            ),
+            .failed, "unststageable rule reports failure"
+        )
+    }
+
+    /// NoSleepManager lid-closed paths: the flag follows activation and
+    /// deactivation, and the preference observer reaches applyLidClosedFlag.
+    private static func noSleepLidClosed(_ c: CoverageContext) async throws {
+        let notifications = NotificationCenter()
+        let defaults = try c.defaults("nosleep-lid-manager")
+        defaults.set(true, forKey: Constants.Defaults.featureNoSleep)
+        var rulePresent = true
+        var writes: [Bool] = []
+        let suppressor = LidSleepSuppressor(
+            ruleCheck: { rulePresent },
+            promptInstall: { .allowed },
+            applyFlag: { writes.append($0); return true },
+            readFlag: { false }
+        )
+        let manager = NoSleepManager(
+            defaults: defaults,
+            notifications: notifications,
+            workspace: NotificationCenter(),
+            trust: { false },
+            now: { Date(timeIntervalSince1970: 1_800_000_000) },
+            schedule: { interval, action in Timer(timeInterval: interval, repeats: false) { _ in action() } },
+            activateSleep: { _ in },
+            deactivateSleep: {},
+            startActivity: {},
+            stopActivity: {},
+            lidSleep: suppressor
+        )
+
+        // Preference on, rule present: activation writes the flag and records
+        // that this app owns it.
+        defaults.set(true, forKey: Constants.Defaults.noSleepLidClosed)
+        manager.activate(duration: nil)
+        try c.equal(writes, [true], "activation writes the kernel flag")
+        try c.expect(defaults.bool(forKey: Constants.Defaults.noSleepLidClosedApplied), "app records ownership of the flag")
+
+        // Deactivation clears the flag it set.
+        manager.deactivate()
+        try c.equal(writes, [true, false], "deactivation clears the flag")
+        try c.expect(!defaults.bool(forKey: Constants.Defaults.noSleepLidClosedApplied), "ownership cleared with the flag")
+
+        // Missing rule: activation skips the write instead of prompting.
+        defaults.set(true, forKey: Constants.Defaults.noSleepLidClosed)
+        rulePresent = false
+        manager.activate(duration: nil)
+        try c.equal(writes, [true, false], "missing rule skips the write")
+        try c.expect(!defaults.bool(forKey: Constants.Defaults.noSleepLidClosedApplied), "no ownership without a write")
+        manager.deactivate()
+
+        // Preference off: activation clears instead of setting.
+        rulePresent = true
+        defaults.set(false, forKey: Constants.Defaults.noSleepLidClosed)
+        manager.activate(duration: nil)
+        try c.equal(writes, [true, false], "preference off writes nothing on activation")
+        manager.deactivate()
+
+        // Reconcile at launch clears a flag left by an unclean run.
+        defaults.set(true, forKey: Constants.Defaults.noSleepLidClosedApplied)
+        manager.reconcileLidClosedFlag()
+        try c.equal(writes, [true, false, false], "reconcile clears a stale flag")
+        try c.expect(!defaults.bool(forKey: Constants.Defaults.noSleepLidClosedApplied), "stale ownership cleared")
+        // Active manager refuses to reconcile.
+        defaults.set(true, forKey: Constants.Defaults.noSleepLidClosed)
+        manager.activate(duration: nil)
+        defaults.set(true, forKey: Constants.Defaults.noSleepLidClosedApplied)
+        manager.reconcileLidClosedFlag()
+        try c.expect(defaults.bool(forKey: Constants.Defaults.noSleepLidClosedApplied), "active manager keeps its own flag")
+
+        // The preference observer reaches applyLidClosedFlag through the main
+        // actor Task hop while the manager is active.
+        let before = writes.count
+        notifications.post(name: .noSleepLidClosedChanged, object: nil)
+        for _ in 0..<50 where writes.count == before {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        try c.expect(writes.count > before, "observer re-applies the flag while active")
+        manager.deactivate()
     }
 
     private static func assertionsAndActivity(_ c: CoverageContext) throws {

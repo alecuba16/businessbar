@@ -14,9 +14,9 @@ import sys
 MINIMUM_PERCENT = 90
 # These declarations have no executable mappings in the instrumented app.
 DECLARATION_ONLY = {
-    "BusinessBar/App/Constants.swift": "4ed9a51bd4d11629cbc6f089baae36aff637caf370a4db1676bf0a689d94f894",
+    "BusinessBar/App/Constants.swift": "632bd6bb8348b772f0325476e5bb0438af1aced53a3facb7ec34e3549c2a3338",
     "BusinessBar/UI/Views/Tutorial/TutorialPage.swift": "8251a0c396a5ecb676029b574ed5807bb0ed32f8365e8be4ca48dd921f06f032",
-    "BusinessBarCore/Constants.swift": "49ca4ed51d050f631d0224cd465cf2bf3dc616410b92b384c556dd3adaa03eb1",
+    "BusinessBarCore/Constants.swift": "d80faff30c9e41b3c3110dc60586483da137670118cfb35a423209a847c1d410",
     "BusinessBarCore/Core/Meeting/EventStoreProtocol.swift": "3492360e9334ffcc9ab6d64b81dc523dfdca5b65345467d04515ec2435414e81",
 }
 

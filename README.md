@@ -13,18 +13,21 @@ A unified macOS menu bar application combining three essential functionalities:
 - 🔗 One-click join for 50+ meeting services (Zoom, Meet, Teams, etc.)
 - 🔔 Customizable notifications with snooze support
 - 📆 EventKit (macOS Calendar) and Google Calendar support
+- ⏱️ Status bar text controls in the Calendars tab: meeting title length, relative or absolute event times, a rounding threshold and a live sample, plus the keyboard shortcuts for join next meeting and open menu
 
 ### Notification Badges
 - 🔴 Displays dock notification badges in the menu bar
 - 👆 Click badge icons to open/focus the app
 - ✨ Auto-appear when badges appear, auto-disappear when cleared
 - 🎯 User-selectable apps to monitor
+- 🖼️ Badge icon size, indicator size, a grayscale-when-idle toggle and a live preview, all in the Badges tab
 
 ### NoSleep
 - ☕️ Prevents system sleep with configurable duration
 - ⚙️ Two modes: system-only or system+display
 - ⏱️ Duration options: 15min, 30min, 1h, 2h, 5h, or indefinite
 - 💡 Optional activity simulation to prevent "Away" status
+- 💻 Keep running with the lid closed: one admin approval installs a sudoers rule allowing only the two `pmset -a disablesleep` commands, then the kernel flag follows NoSleep activation and deactivation
 
 ### LLM Companion
 - ⌨️ Per-template rewrite shortcuts: each prompt template gets its own global shortcut for the selected text, with a toast confirming the trigger and the result

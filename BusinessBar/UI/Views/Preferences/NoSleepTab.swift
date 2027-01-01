@@ -18,9 +18,13 @@ struct NoSleepTab: View {
     @AppStorage(Constants.Defaults.noSleepDefaultDuration)   private var defaultDuration   = Constants.DefaultValues.noSleepDefaultDuration
     @AppStorage(Constants.Defaults.noSleepActivateOnStart)   private var activateOnStart   = false
     @AppStorage(Constants.Defaults.noSleepDeactivateOnSleep) private var deactivateOnSleep = true
+    @AppStorage(Constants.Defaults.noSleepLidClosed)        private var lidClosed          = false
     @AppStorage(Constants.Defaults.noSleepSimulateActivity)    private var simulateActivity  = false
     @AppStorage(Constants.Defaults.activityCheckInterval)       private var checkInterval     = Constants.DefaultValues.activityCheckInterval
     @AppStorage(Constants.Defaults.activityIdleMultiplier)      private var idleMultiplier    = Constants.DefaultValues.activityIdleMultiplier
+
+    private let requestLidSleepAccess: () -> LidSleepSuppressor.AccessOutcome
+    private let lidAccessDeniedNotice: @MainActor (String) -> Void
 
     init(accessibilityStatus: @escaping () -> Bool = { AXIsProcessTrusted() },
          resetTCCPermission: @escaping () throws -> Int32 = {
@@ -38,11 +42,19 @@ struct NoSleepTab: View {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
             NSWorkspace.shared.open(url)
         }
+    },
+         requestLidSleepAccess: @escaping () -> LidSleepSuppressor.AccessOutcome = {
+        NoSleepTab.lidSleepAccess()
+    },
+         lidAccessDeniedNotice: @escaping @MainActor (String) -> Void = { message in
+        ToastCenter.shared.show(message, icon: "exclamationmark.triangle", duration: 3)
     }) {
         self.accessibilityStatus = accessibilityStatus
         self.resetTCCPermission = resetTCCPermission
         self.requestAccessibilityPermission = requestAccessibilityPermission
         self.openSystemSettingsURL = openSystemSettingsURL
+        self.requestLidSleepAccess = requestLidSleepAccess
+        self.lidAccessDeniedNotice = lidAccessDeniedNotice
         _accessibilityGranted = State(initialValue: accessibilityStatus())
     }
 
@@ -110,6 +122,24 @@ struct NoSleepTab: View {
                 .pickerStyle(.radioGroup)
             }
             .disabled(!featureNoSleepEnabled)
+
+            Section("Lid Closed") {
+                Toggle("Keep running with the lid closed", isOn: $lidClosed)
+                    .disabled(!featureNoSleepEnabled)
+                    .onChange(of: lidClosed) { _, wanted in
+                        if wanted {
+                            enableLidClosedKeepAwake()
+                        } else {
+                            postLidClosedChanged()
+                        }
+                    }
+
+                Text(lidClosed
+                     ? "While NoSleep is active the Mac keeps running with the lid shut. It will not sleep on battery or from heat."
+                     : "Needs a one-time admin approval to allow the sleep flag to be set.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
 
             Section("Default Duration") {
                 Picker("Duration", selection: $defaultDuration) {
@@ -185,6 +215,36 @@ struct NoSleepTab: View {
     }
 
     // MARK: - Helpers
+
+    /// Checks the sudoers rule, prompting for the admin password when it is
+    /// missing. The tickbox only stays on when that ends with the rule in place,
+    /// so a refusal or a failed install writes the preference back to off.
+    private func enableLidClosedKeepAwake() {
+        let outcome = requestLidSleepAccess()
+        switch outcome {
+        case .allowed, .installed:
+            AppLogger.info("Lid-closed keep awake enabled (access: \(outcome == .installed ? "installed" : "already allowed"))", category: "NoSleep")
+            postLidClosedChanged()
+        case .refused:
+            AppLogger.info("Lid-closed keep awake refused: admin approval declined", category: "NoSleep")
+            lidClosed = false
+            lidAccessDeniedNotice("Lid-closed keep awake needs admin approval. Nothing was changed.")
+        case .failed:
+            AppLogger.error("Lid-closed keep awake unavailable: sudoers rule not written", category: "NoSleep")
+            lidClosed = false
+            lidAccessDeniedNotice("Could not install the sleep permission. Lid-closed keep awake stays off.")
+        }
+    }
+
+    private func postLidClosedChanged() {
+        NotificationCenter.default.post(name: .noSleepLidClosedChanged, object: nil)
+    }
+
+    /// Live counterpart to `requestLidSleepAccess`: checks the drop-in first so
+    /// an existing rule never raises a password prompt.
+    static func lidSleepAccess() -> LidSleepSuppressor.AccessOutcome {
+        LidSleepSuppressor.live.ensureAccess()
+    }
 
     private func postSimulateActivityChanged() {
         NotificationCenter.default.post(name: .noSleepSimulateActivityChanged, object: nil)

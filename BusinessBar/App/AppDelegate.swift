@@ -179,6 +179,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         // Async tasks may never run before the process exits, so the kill must
         // be synchronous. Skips the graceful session/cancel round trip.
+        noSleepManager?.clearLidClosedFlag()
         terminateServices()
     }
 
@@ -283,6 +284,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if activateOnStart && noSleepFeatureEnabled {
             noSleepManager?.toggle()
         }
+        // A flag left set by a run that exited uncleanly would keep the Mac
+        // awake with the lid shut, so clear it before anything else.
+        noSleepManager?.reconcileLidClosedFlag()
     }
 
     private func setupStatusBar() {

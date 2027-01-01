@@ -1,5 +1,4 @@
 import BusinessBarCore
-import KeyboardShortcuts
 import os.log
 import ServiceManagement
 import SwiftUI
@@ -124,12 +123,6 @@ struct GeneralTab: View {
                 Button("Take the Tutorial") {
                     showTutorial()
                 }
-            }
-
-            // MARK: Keyboard shortcuts
-            Section("Keyboard Shortcuts") {
-                KeyboardShortcuts.Recorder("Join meeting:", name: .joinNextMeeting)
-                KeyboardShortcuts.Recorder("Open menu:",   name: .openMenu)
             }
 
             // MARK: Logging

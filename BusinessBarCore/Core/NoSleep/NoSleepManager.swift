@@ -35,6 +35,7 @@ public final class NoSleepManager: ObservableObject {
     private let deactivateSleep: () -> Void
     private let startActivity: () -> Void
     private let stopActivity: () -> Void
+    private let lidSleep: LidSleepSuppressor
     private var durationTimer: Timer?
     private var cancellables = Set<AnyCancellable>()
     private var lastFeatureState: Bool
@@ -58,9 +59,11 @@ public final class NoSleepManager: ObservableObject {
                 activateSleep: ((SleepMode) -> Void)? = nil,
                 deactivateSleep: (() -> Void)? = nil,
                 startActivity: (() -> Void)? = nil,
-                stopActivity: (() -> Void)? = nil) {
+                stopActivity: (() -> Void)? = nil,
+                lidSleep: LidSleepSuppressor = .live) {
         precondition((activateSleep == nil) == (deactivateSleep == nil), "activateSleep and deactivateSleep must be supplied together")
         precondition((startActivity == nil) == (stopActivity == nil), "startActivity and stopActivity must be supplied together")
+        self.lidSleep = lidSleep
         self.defaults = defaults
         self.notifications = notifications
         self.workspace = workspace
@@ -77,6 +80,7 @@ public final class NoSleepManager: ObservableObject {
         loadSettings()
         setupSleepObserver()
         setupSimulateActivityObserver()
+        setupLidClosedObserver()
         setupFeatureObserver()
     }
 
@@ -117,6 +121,7 @@ public final class NoSleepManager: ObservableObject {
         // Apply simulate-activity preference (observer handles live toggling;
         // calling it here covers activation from a cold start).
         applySimulateActivityPreference()
+        applyLidClosedFlag()
     }
 
     public func deactivate() {
@@ -126,6 +131,7 @@ public final class NoSleepManager: ObservableObject {
         stopTimers()
         deactivateSleep()
         stopActivity()
+        clearLidClosedFlag()
     }
 
     public func toggle() {
@@ -188,6 +194,57 @@ public final class NoSleepManager: ObservableObject {
                             self.deactivate()
                         }
                     }
+                }
+            }
+            .store(in: &cancellables)
+    }
+
+    /// Apply the current `noSleepLidClosed` preference.
+    ///
+    /// The kernel flag is only written while NoSleep is active: the tickbox
+    /// states intent, activation puts it into effect. Internal so `NoSleepTab`
+    /// can call it directly via onChange, the same pattern as activity
+    /// simulation.
+    public func applyLidClosedFlag() {
+        guard isFeatureEnabled, isActive else { return }
+        guard defaults.bool(forKey: Constants.Defaults.noSleepLidClosed) else {
+            clearLidClosedFlag()
+            return
+        }
+        guard lidSleep.hasAccess else {
+            Self.logger.warning("lid-closed keep awake skipped: sudoers rule missing")
+            return
+        }
+        if lidSleep.setEnabled(true) {
+            defaults.set(true, forKey: Constants.Defaults.noSleepLidClosedApplied)
+        }
+    }
+
+    /// Clears the kernel flag when this app is the one that set it. A flag
+    /// set by hand outside BusinessBar is never touched.
+    public func clearLidClosedFlag() {
+        guard defaults.bool(forKey: Constants.Defaults.noSleepLidClosedApplied) else { return }
+        defaults.set(false, forKey: Constants.Defaults.noSleepLidClosedApplied)
+        lidSleep.setEnabled(false)
+    }
+
+    /// Clears a flag left set by a previous run that did not shut down
+    /// cleanly. Runs at launch, before any activation, so a crash cannot leave
+    /// the Mac unable to sleep.
+    public func reconcileLidClosedFlag() {
+        guard defaults.bool(forKey: Constants.Defaults.noSleepLidClosedApplied), !isActive else { return }
+        Self.logger.info("Clearing lid-closed flag left by a previous run")
+        clearLidClosedFlag()
+    }
+
+    // MARK: - Lid-closed preference observer
+
+    private func setupLidClosedObserver() {
+        notifications
+            .publisher(for: .noSleepLidClosedChanged)
+            .sink { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.applyLidClosedFlag()
                 }
             }
             .store(in: &cancellables)

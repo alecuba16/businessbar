@@ -21,6 +21,7 @@ struct BadgesTab: View {
     @AppStorage(Constants.Defaults.badgePollInterval)          private var badgePollInterval      = Constants.DefaultValues.badgePollInterval
     @AppStorage(Constants.Defaults.badgeIconSize)              private var badgeIconSize          = "small"
     @AppStorage(Constants.Defaults.badgeIndicatorSize)         private var badgeIndicatorSize     = "medium"
+    @AppStorage(Constants.Defaults.grayscaleWhenNoNotifications) private var grayscaleWhenNoNotifications = true
 
     init(
         badgeManager: BadgeManager,
@@ -156,6 +157,13 @@ struct BadgesTab: View {
                     .font(.caption)
                     .foregroundColor(.secondary)
 
+                Toggle("Grayscale when no notifications", isOn: $grayscaleWhenNoNotifications)
+                    .onChange(of: grayscaleWhenNoNotifications) { _, _ in notifyPreferencesChanged() }
+
+                Text("When enabled, an app icon with no notifications drops its color in the menu bar.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+
                 VStack(alignment: .leading, spacing: 4) {
                     Picker("Badge check frequency:", selection: $badgePollInterval) {
                         Text("1 second").tag(1)
@@ -175,6 +183,18 @@ struct BadgesTab: View {
                             .foregroundColor(energyImpactColor)
                     }
                 }
+
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Preview")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+
+                    HStack(spacing: 16) {
+                        badgePreview(count: 0, label: "No badge")
+                        badgePreview(count: 3, label: "3 notifications")
+                    }
+                }
+                .padding(.top, 4)
             }
             .disabled(!featureBadgesEnabled)
 
@@ -230,6 +250,53 @@ struct BadgesTab: View {
             // BadgeManager's own 2-second timer handles this; no extra work needed.
             // This hook is here for future use (e.g. force-refresh UI immediately).
             _ = badgeManager.isAccessibilityGranted
+        }
+    }
+
+    // MARK: - Preview
+
+    /// Sample badge icon matching the chosen icon size, indicator size, and
+    /// grayscale rule.
+    @ViewBuilder
+    private func badgePreview(count: Int, label: String) -> some View {
+        VStack(spacing: 6) {
+            let size: CGFloat = badgeIconSize == "medium" ? 18 : 14
+            let indicatorScale: CGFloat = badgeIndicatorSize == "small" ? 0.8 : (badgeIndicatorSize == "large" ? 1.4 : 1)
+
+            ZStack {
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(Color(nsColor: .controlBackgroundColor))
+                    .frame(width: size + 8, height: size + 8)
+
+                if count > 0 {
+                    ZStack(alignment: .topTrailing) {
+                        Image(systemName: "app.fill")
+                            .resizable()
+                            .frame(width: size, height: size)
+                            .foregroundColor(.accentColor)
+
+                        Text("\(count)")
+                            .font(.system(size: size * 0.5 * indicatorScale, weight: .bold, design: .rounded))
+                            .foregroundColor(.white)
+                            .padding(2 * indicatorScale)
+                            .background(Color.red)
+                            .clipShape(Capsule())
+                            .offset(x: size * 0.2, y: -size * 0.2)
+                    }
+                } else {
+                    Image(systemName: "app.fill")
+                        .resizable()
+                        .frame(width: size, height: size)
+                        .foregroundColor(grayscaleWhenNoNotifications ? .secondary : .accentColor)
+                }
+            }
+
+            Text(label)
+                .font(.caption2)
+                .foregroundColor(.secondary)
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+                .frame(width: 80)
         }
     }
 

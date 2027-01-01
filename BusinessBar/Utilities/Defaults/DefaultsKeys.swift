@@ -17,6 +17,7 @@ import Foundation
         static let noSleepDefaultDuration = Constants.Defaults.noSleepDefaultDuration
         static let noSleepActivateOnStart = Constants.Defaults.noSleepActivateOnStart
         static let noSleepDeactivateOnSleep = Constants.Defaults.noSleepDeactivateOnSleep
+        static let noSleepLidClosed = Constants.Defaults.noSleepLidClosed
         static let noSleepSimulateActivity = Constants.Defaults.noSleepSimulateActivity
         static let activityCheckInterval = Constants.Defaults.activityCheckInterval
         static let activityIdleMultiplier = Constants.Defaults.activityIdleMultiplier
@@ -68,6 +69,7 @@ extension UserDefaults {
             DefaultsKeys.noSleepDefaultDuration: Constants.DefaultValues.noSleepDefaultDuration,
             DefaultsKeys.noSleepActivateOnStart: false,
             DefaultsKeys.noSleepDeactivateOnSleep: true,
+            DefaultsKeys.noSleepLidClosed: false,
             DefaultsKeys.noSleepSimulateActivity: false,
             DefaultsKeys.activityCheckInterval: Constants.DefaultValues.activityCheckInterval,
             DefaultsKeys.activityIdleMultiplier: Constants.DefaultValues.activityIdleMultiplier,
