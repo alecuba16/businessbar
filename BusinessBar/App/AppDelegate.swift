@@ -277,6 +277,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setupNotificationScheduling()
         setupRSVPRouting()
 
+        // A flag left set by a run that exited uncleanly would keep the Mac
+        // awake with the lid shut, so clear it before toggle() makes NoSleep
+        // active, which would make reconcile skip itself.
+        noSleepManager?.reconcileLidClosedFlag()
         // Activate NoSleep on start if configured
         let activateOnStart = dependencies.defaults.bool(forKey: Constants.Defaults.noSleepActivateOnStart)
         let noSleepFeatureEnabled = dependencies.defaults.bool(forKey: Constants.Defaults.featureNoSleep)
@@ -284,9 +288,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if activateOnStart && noSleepFeatureEnabled {
             noSleepManager?.toggle()
         }
-        // A flag left set by a run that exited uncleanly would keep the Mac
-        // awake with the lid shut, so clear it before anything else.
-        noSleepManager?.reconcileLidClosedFlag()
     }
 
     private func setupStatusBar() {

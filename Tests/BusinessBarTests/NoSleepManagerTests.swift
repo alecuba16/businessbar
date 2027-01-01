@@ -49,12 +49,13 @@ final class NoSleepManagerTests: XCTestCase {
         )
     }
 
-    private func makeManager(defaults: UserDefaults? = nil) -> NoSleepManager {
+    private func makeManager(defaults: UserDefaults? = nil,
+                             lidSleep: LidSleepSuppressor? = nil) -> NoSleepManager {
         NoSleepManager(defaults: defaults ?? self.defaults, notifications: NotificationCenter(), workspace: NotificationCenter(),
                        trust: { false }, now: { self.clock },
                        schedule: { interval, _ in Timer(timeInterval: interval, repeats: false) { _ in } },
                        activateSleep: { _ in }, deactivateSleep: {}, startActivity: {}, stopActivity: {},
-                       lidSleep: makeSuppressor(),
+                       lidSleep: lidSleep ?? makeSuppressor(),
                        thermalState: { [self] in thermalNow })
     }
 
@@ -138,6 +139,42 @@ final class NoSleepManagerTests: XCTestCase {
         let manager = makeManager(defaults: suite)
         manager.reconcileLidClosedFlag()
         XCTAssertEqual(lidStub.writes, [])
+    }
+
+    func test_lidMarkerWrittenBeforeTheKernelWrite() {
+        let suite = beginLidTest()
+        suite.set(true, forKey: Constants.Defaults.noSleepLidClosed)
+        var markerDuringWrite: Bool?
+        let suppressor = LidSleepSuppressor(
+            ruleCheck: { true },
+            promptInstall: { .allowed },
+            applyFlag: { _ in
+                markerDuringWrite = suite.bool(forKey: Constants.Defaults.noSleepLidClosedApplied)
+                return true
+            },
+            readFlag: { false }
+        )
+        let manager = makeManager(defaults: suite, lidSleep: suppressor)
+        manager.activate(duration: nil)
+        XCTAssertEqual(markerDuringWrite, true, "a crash mid-write still leaves a marker to reconcile")
+    }
+
+    func test_reconcileClearsUnclaimedFlagWhenPreferenceOff() {
+        let suite = beginLidTest()
+        lidStub.flagSet = true
+        let manager = makeManager(defaults: suite)
+        manager.reconcileLidClosedFlag()
+        XCTAssertEqual(lidStub.writes, [false], "a flag no run owns and the tickbox does not want is released")
+        XCTAssertFalse(suite.bool(forKey: Constants.Defaults.noSleepLidClosedApplied))
+    }
+
+    func test_reconcileLeavesHandSetFlagWhilePreferenceOn() {
+        let suite = beginLidTest()
+        lidStub.flagSet = true
+        suite.set(true, forKey: Constants.Defaults.noSleepLidClosed)
+        let manager = makeManager(defaults: suite)
+        manager.reconcileLidClosedFlag()
+        XCTAssertEqual(lidStub.writes, [], "a flag set by hand for a wished hold survives launch")
     }
 
     func test_reconcileLeavesFlagAloneWhileActive() {
