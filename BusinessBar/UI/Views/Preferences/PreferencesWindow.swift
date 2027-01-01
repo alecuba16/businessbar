@@ -90,7 +90,6 @@ struct PreferencesView: View {
         case calendars  = "Calendars"
         case badges     = "Badges"
         case noSleep    = "NoSleep"
-        case appearance = "Appearance"
         case companion  = "Companion"
 
         var icon: String {
@@ -99,7 +98,6 @@ struct PreferencesView: View {
             case .calendars:  return "calendar"
             case .badges:     return "app.badge"
             case .noSleep:    return "cup.and.heat.waves"
-            case .appearance: return "paintbrush"
             case .companion:  return "bubble.left.and.text.bubble.right"
             }
         }
@@ -120,7 +118,6 @@ struct PreferencesView: View {
                 case .calendars:   tabContent.calendars(meetingManager, googleAuth)
                 case .badges:      BadgesTab(badgeManager: badgeManager)
                 case .noSleep:     tabContent.noSleep()
-                case .appearance:  AppearanceTab()
                 case .companion:   tabContent.companion()
                 }
             }

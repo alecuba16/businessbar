@@ -134,21 +134,27 @@ enum AppWave6Scenarios {
     /// makes the pickers and sliders re-render and post the notification.
     private static func appearanceNotifications(_ c: CoverageContext) async throws {
         let defaults = try c.defaults("wave6-appearance")
+        defaults.registerDefaults()
         var notified = 0
         let token = NotificationCenter.default.addObserver(
             forName: .businessBarPreferencesDidChange, object: nil, queue: nil
         ) { _ in notified += 1 }
         defer { NotificationCenter.default.removeObserver(token) }
-        let hosted = Coverage2Hosted(AppearanceTab().defaultAppStorage(defaults), size: NSSize(width: 820, height: 1000))
+        let badge = BadgeManager(
+            defaults: defaults, notifications: NotificationCenter(),
+            trust: { false }, monitor: Wave6BadgeMonitor(),
+            requestPermission: {}, openSettings: { _ in }
+        )
+        let hosted = Coverage2Hosted(BadgesTab(badgeManager: badge).defaultAppStorage(defaults), size: NSSize(width: 820, height: 1200))
         defer { hosted.close() }
         await coverage2Settle()
-        defaults.set("absolute", forKey: Constants.Defaults.timeFormat)
-        await coverage2Settle()
-        defaults.set(12, forKey: Constants.Defaults.timeRoundingThreshold)
+        defaults.set(3, forKey: Constants.Defaults.badgePollInterval)
         await coverage2Settle()
         defaults.set("large", forKey: Constants.Defaults.badgeIconSize)
         await coverage2Settle()
-        try c.expect(notified > 0, "Appearance changes post the preferences-changed notification (got \(notified))")
+        defaults.set(false, forKey: Constants.Defaults.grayscaleWhenNoNotifications)
+        await coverage2Settle()
+        try c.expect(notified > 0, "Badge preferences post the preferences-changed notification (got \(notified))")
     }
 
     /// show() happy path on the real controller: window ordered front and

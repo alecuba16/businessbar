@@ -13,12 +13,14 @@ A unified macOS menu bar application combining three essential functionalities:
 - 🔗 One-click join for 50+ meeting services (Zoom, Meet, Teams, etc.)
 - 🔔 Customizable notifications with snooze support
 - 📆 EventKit (macOS Calendar) and Google Calendar support
+- ⏱️ Status bar text controls in the Calendars tab: meeting title length, relative or absolute event times, a rounding threshold and a live sample, plus the keyboard shortcuts for join next meeting and open menu
 
 ### Notification Badges
 - 🔴 Displays dock notification badges in the menu bar
 - 👆 Click badge icons to open/focus the app
 - ✨ Auto-appear when badges appear, auto-disappear when cleared
 - 🎯 User-selectable apps to monitor
+- 🖼️ Badge icon size, indicator size, a grayscale-when-idle toggle and a live preview, all in the Badges tab
 
 ### NoSleep
 - ☕️ Prevents system sleep with configurable duration

@@ -1,6 +1,7 @@
 import AppKit
 import BusinessBarCore
 import EventKit
+import KeyboardShortcuts
 import os.log
 import SwiftUI
 import UserNotifications
@@ -51,6 +52,9 @@ struct CalendarsTab: View {
     @AppStorage(Constants.Defaults.notificationMinutesBefore) private var notificationMinutes = Constants.DefaultValues.notificationMinutesBefore
     @AppStorage(Constants.Defaults.endOfEventNotification) private var endOfEventNotification = false
     @AppStorage(Constants.Defaults.calendarProvider) private var calendarProvider = CalendarProvider.eventKit.rawValue
+    @AppStorage(Constants.Defaults.meetingTitleMaxLength) private var titleMaxLength = Constants.DefaultValues.meetingTitleMaxLength
+    @AppStorage(Constants.Defaults.timeFormat) private var timeFormat = "relative"
+    @AppStorage(Constants.Defaults.timeRoundingThreshold) private var timeRoundingThreshold = Constants.DefaultValues.timeRoundingThreshold
     @AppStorage(Constants.Defaults.showTomorrowEvents) private var showTomorrowEvents = true {
         didSet { notifyPreferencesChanged() }
     }
@@ -256,6 +260,61 @@ struct CalendarsTab: View {
             }
             .disabled(!canEditCalendarConfig)
 
+            Section("Status Bar Text") {
+                VStack(alignment: .leading) {
+                    Text("Meeting title max length:")
+                    HStack {
+                        Slider(value: Binding(
+                            get: { Double(titleMaxLength) },
+                            set: { titleMaxLength = Int($0) }
+                        ), in: 10...50, step: 1)
+                        Text("\(titleMaxLength) characters")
+                            .foregroundColor(.secondary)
+                            .frame(width: 100, alignment: .leading)
+                    }
+                }
+                .onChange(of: titleMaxLength) { _, _ in notifyPreferencesChanged() }
+
+                Picker("Event time format:", selection: $timeFormat) {
+                    Text("Relative (\"in 12m\" / \"now (25m left)\")").tag("relative")
+                    Text("Absolute (\"10:00\")").tag("absolute")
+                }
+                .pickerStyle(.radioGroup)
+                .onChange(of: timeFormat) { _, _ in notifyPreferencesChanged() }
+
+                if timeFormat == "relative" {
+                    VStack(alignment: .leading) {
+                        Text("Time rounding threshold:")
+                        HStack {
+                            Slider(value: Binding(
+                                get: { Double(timeRoundingThreshold) },
+                                set: { timeRoundingThreshold = Int($0) }
+                            ), in: 0...12, step: 1)
+                            Text(roundingLabel)
+                                .foregroundColor(.secondary)
+                                .frame(width: 160, alignment: .leading)
+                        }
+                        Text("0 = always exact (\"1h31m\"). 1+ = round to whole hours when ≥ that many hours away.")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                    .onChange(of: timeRoundingThreshold) { _, _ in notifyPreferencesChanged() }
+                }
+
+                HStack(spacing: 4) {
+                    Text("Preview:")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    Text(previewMeetingText)
+                        .font(.system(size: 14, weight: .medium))
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .background(Color(nsColor: .controlBackgroundColor))
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+            }
+
             Section("Recently Added") {
                 Picker("Events to list:", selection: Binding(
                     get: { recentEventsLimit },
@@ -328,6 +387,11 @@ struct CalendarsTab: View {
                 Text("Events that change time also show an orange count in the menu bar and a section in the menu, independent of these toggles.")
                     .font(.caption)
                     .foregroundColor(.secondary)
+            }
+
+            Section("Keyboard Shortcuts") {
+                KeyboardShortcuts.Recorder("Join meeting:", name: .joinNextMeeting)
+                KeyboardShortcuts.Recorder("Open menu:", name: .openMenu)
             }
         }
         .formStyle(.grouped)
@@ -597,6 +661,32 @@ struct CalendarsTab: View {
 
     private func notifyPreferencesChanged() {
         NotificationCenter.default.post(name: .businessBarPreferencesDidChange, object: nil)
+    }
+
+    /// Rounding label shown beside the threshold slider.
+    private var roundingLabel: String {
+        if timeRoundingThreshold == 0 {
+            return "Always exact"
+        } else {
+            return "Round when ≥\(timeRoundingThreshold)h away"
+        }
+    }
+
+    /// One-line status bar sample that follows the title and time settings.
+    private var previewMeetingText: String {
+        let truncated = "Team Standup".truncated(to: titleMaxLength)
+        switch timeFormat {
+        case "relative":
+            if timeRoundingThreshold > 0 && timeRoundingThreshold <= 1 {
+                return "\(truncated) in 2h  "
+            } else {
+                return "\(truncated) in 1h31m  "
+            }
+        case "absolute":
+            return "\(truncated) (10:00-10:30)  "
+        default:
+            return "\(truncated) in 1h31m  "
+        }
     }
 }
 

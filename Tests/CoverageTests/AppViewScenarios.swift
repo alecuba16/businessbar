@@ -25,7 +25,7 @@ enum AppViewScenarios {
         await run("components") { try await components(context) }
         await run("onboarding") { try await onboarding(context) }
         await run("onboarding flow") { try await onboardingFlow(context) }
-        await run("appearance") { try await appearance(context) }
+        await run("status bar text") { try await statusBarText(context) }
         await run("nosleep tails") { try await nosleepTails(context) }
         await run("nosleep permissions") { try await nosleepPermissions(context) }
         await run("nosleep lid closed") { try await nosleepLidClosed(context) }
@@ -57,8 +57,8 @@ enum AppViewScenarios {
             try context.expect(level.osLogType.rawValue == [UInt8(2), 1, 0, 16, 17][index], "OS log severity mapping")
         }
         try context.expect(LogLevel.debug < .fatal, "Log severity is ordered")
-        try context.equal(PreferencesView.PreferenceTab.allCases.map(\.rawValue), ["General", "Calendars", "Badges", "NoSleep", "Appearance", "Companion"], "Sidebar order")
-        try context.equal(PreferencesView.PreferenceTab.allCases.map(\.icon), ["gearshape", "calendar", "app.badge", "cup.and.heat.waves", "paintbrush", "bubble.left.and.text.bubble.right"], "Sidebar symbols")
+        try context.equal(PreferencesView.PreferenceTab.allCases.map(\.rawValue), ["General", "Calendars", "Badges", "NoSleep", "Companion"], "Sidebar order")
+        try context.equal(PreferencesView.PreferenceTab.allCases.map(\.icon), ["gearshape", "calendar", "app.badge", "cup.and.heat.waves", "bubble.left.and.text.bubble.right"], "Sidebar symbols")
     }
 
     private static func intents(_ context: CoverageContext) async throws {
@@ -426,20 +426,19 @@ enum AppViewScenarios {
         try live.press("Finish", context)
     }
 
-    private static func appearance(_ context: CoverageContext) async throws {
-        let defaults = try context.defaults("appearance")
-        // Production reads no colorScheme anywhere, so one scheme covers the
-        // same Swift lines; the second scheme doubles render cost only.
+    private static func statusBarText(_ context: CoverageContext) async throws {
+        let defaults = try context.defaults("status-bar-text")
+        defaults.registerDefaults()
+        let meetings = MeetingManager(eventStore: CalendarBoundary(), defaults: defaults, notificationCenter: NotificationCenter())
+        let auth = GoogleAuth(dependencies: .init(loadCredential: { throw FixtureError.discovery }, saveCredential: { _ in }, deleteCredential: {}, configuration: { .init(clientNumber: "YOUR_FIXTURE", clientSecret: "YOUR_FIXTURE") }, request: { _ in throw FixtureError.discovery }, openURL: { _ in false }))
         for (format, threshold, expected) in [("relative", 0, "in 1h31m"), ("relative", 1, "in 2h"), ("absolute", 3, "(10:00-10:30)"), ("unknown", 3, "in 1h31m")] {
             defaults.set(format, forKey: Constants.Defaults.timeFormat)
             defaults.set(threshold, forKey: Constants.Defaults.timeRoundingThreshold)
-            defaults.set(format == "absolute" ? "medium" : "small", forKey: Constants.Defaults.badgeIconSize)
-            defaults.set(format != "unknown", forKey: Constants.Defaults.grayscaleWhenNoNotifications)
-            let host = Hosted(AppearanceTab().defaultAppStorage(defaults), size: NSSize(width: 800, height: 900))
+            let host = Hosted(CalendarsTab(meetingManager: meetings, googleAuth: auth, defaults: defaults, calendarAuthorization: { .denied }, notificationAuthorization: { $0(false) }).defaultAppStorage(defaults), size: NSSize(width: 800, height: 1300))
             defer { host.close() }
             await settle()
             try host.render(context)
-            try context.expect(host.text.contains(expected), "Appearance preview for \(format), threshold \(threshold)")
+            try context.expect(host.text.contains(expected), "Status bar preview for \(format), threshold \(threshold)")
             if format == "relative" {
                 try context.expect(host.text.contains(threshold == 0 ? "Always exact" : "Round when"), "Rounding help follows threshold")
             } else {
@@ -954,7 +953,7 @@ enum AppViewScenarios {
             noSleep: { NoSleepTab(accessibilityStatus: { false }) },
             companion: { CompanionTab(templateStore: TemplateStore(defaults: defaults), accessibilityStatus: { false }) }
         )
-        let detailLabels: [PreferencesView.PreferenceTab: String] = [.general: "Launch at login", .calendars: "Enable calendar functionality", .badges: "No apps added yet", .noSleep: "Enable NoSleep functionality", .appearance: "Meeting title max length:", .companion: "Enable Companion"]
+        let detailLabels: [PreferencesView.PreferenceTab: String] = [.general: "Launch at login", .calendars: "Enable calendar functionality", .badges: "No apps added yet", .noSleep: "Enable NoSleep functionality", .companion: "Enable Companion"]
         // One scheme: production reads no colorScheme, so the dark pass
         // covered the same lines for double the render cost.
         for tab in PreferencesView.PreferenceTab.allCases {
