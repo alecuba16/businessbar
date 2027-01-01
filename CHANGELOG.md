@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Fixed
+- The Grayscale when no notifications toggle now does what it says. It was stored and read nowhere, so an app with no badge always rendered desaturated no matter how the toggle was set. Turning it off keeps the icon in color
+
 ### Changed
 - The Appearance tab is gone and its settings moved next to the features they change. Meeting title max length, event time format, the rounding threshold and their preview live in Calendars under Status Bar Text; the badge icon size, indicator size, grayscale toggle and a live preview live in Badges. Keyboard shortcuts moved from General to Calendars
 
