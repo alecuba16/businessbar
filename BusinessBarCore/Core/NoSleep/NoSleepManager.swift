@@ -36,7 +36,12 @@ public final class NoSleepManager: ObservableObject {
     private let startActivity: () -> Void
     private let stopActivity: () -> Void
     private let lidSleep: LidSleepSuppressor
+    private let thermalState: () -> ProcessInfo.ThermalState
     private var durationTimer: Timer?
+    private var thermalObserver: NSObjectProtocol?
+    /// True while thermal pressure has paused the sleep blocking. The session
+    /// stays active, only the blocks are lifted so the Mac can cool down.
+    private var thermallySuspended = false
     private var cancellables = Set<AnyCancellable>()
     private var lastFeatureState: Bool
     private var isFeatureEnabled: Bool {
@@ -60,10 +65,12 @@ public final class NoSleepManager: ObservableObject {
                 deactivateSleep: (() -> Void)? = nil,
                 startActivity: (() -> Void)? = nil,
                 stopActivity: (() -> Void)? = nil,
-                lidSleep: LidSleepSuppressor = .live) {
+                lidSleep: LidSleepSuppressor = .live,
+                thermalState: @escaping () -> ProcessInfo.ThermalState = { ProcessInfo.processInfo.thermalState }) {
         precondition((activateSleep == nil) == (deactivateSleep == nil), "activateSleep and deactivateSleep must be supplied together")
         precondition((startActivity == nil) == (stopActivity == nil), "startActivity and stopActivity must be supplied together")
         self.lidSleep = lidSleep
+        self.thermalState = thermalState
         self.defaults = defaults
         self.notifications = notifications
         self.workspace = workspace
@@ -81,11 +88,15 @@ public final class NoSleepManager: ObservableObject {
         setupSleepObserver()
         setupSimulateActivityObserver()
         setupLidClosedObserver()
+        setupThermalObserver()
         setupFeatureObserver()
     }
 
     deinit {
         durationTimer?.invalidate()
+        if let thermalObserver {
+            NotificationCenter.default.removeObserver(thermalObserver)
+        }
         let cleanup = deactivateSleep
         let stop = stopActivity
         Task { @MainActor in
@@ -121,6 +132,7 @@ public final class NoSleepManager: ObservableObject {
         // Apply simulate-activity preference (observer handles live toggling;
         // calling it here covers activation from a cold start).
         applySimulateActivityPreference()
+        applyThermalPolicy()
         applyLidClosedFlag()
     }
 
@@ -128,6 +140,7 @@ public final class NoSleepManager: ObservableObject {
         Self.logger.info("Deactivating")
         isActive = false
         endTime = .distantPast
+        thermallySuspended = false
         stopTimers()
         deactivateSleep()
         stopActivity()
@@ -199,6 +212,21 @@ public final class NoSleepManager: ObservableObject {
             .store(in: &cancellables)
     }
 
+    /// True when the Mac is under enough thermal pressure that sleep must be
+    /// allowed through. `disablesleep` blocks every sleep trigger including
+    /// the thermal one, so the flag is dropped while this holds: the lid
+    /// still does not sleep the Mac at nominal and fair, but serious or
+    /// critical heat wins over the lid-closed hold. Compared by raw value so
+    /// any state Apple adds above critical also counts as hot, the safe side.
+    ///
+    /// The cutoff is `serious`, not `fair`: `fair` is the normal state of a
+    /// Mac under sustained load and would drop the hold during ordinary work,
+    /// while `serious` is the first state macOS reports as pressure it wants
+    /// to act on.
+    private var thermalPressureBlocksLidHold: Bool {
+        thermalState().rawValue >= ProcessInfo.ThermalState.serious.rawValue
+    }
+
     /// Apply the current `noSleepLidClosed` preference.
     ///
     /// The kernel flag is only written while NoSleep is active: the tickbox
@@ -208,6 +236,12 @@ public final class NoSleepManager: ObservableObject {
     public func applyLidClosedFlag() {
         guard isFeatureEnabled, isActive else { return }
         guard defaults.bool(forKey: Constants.Defaults.noSleepLidClosed) else {
+            clearLidClosedFlag()
+            return
+        }
+        // Heat wins over the lid-closed hold: drop the flag so macOS can sleep.
+        guard !thermalPressureBlocksLidHold else {
+            Self.logger.warning("lid-closed keep awake paused: thermal pressure")
             clearLidClosedFlag()
             return
         }
@@ -248,6 +282,48 @@ public final class NoSleepManager: ObservableObject {
                 }
             }
             .store(in: &cancellables)
+    }
+
+    /// Watches thermal pressure so the sleep blocking releases when the Mac
+    /// runs hot and comes back once it cools down.
+    private func setupThermalObserver() {
+        thermalObserver = NotificationCenter.default.addObserver(
+            forName: ProcessInfo.thermalStateDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.applyThermalPolicy()
+            }
+        }
+    }
+
+    /// Lift every sleep block while the Mac is too hot, put it back on cooling.
+    ///
+    /// Both blocks are lifted: the IOKit assertion NoSleep holds for idle sleep
+    /// and the `pmset disablesleep` flag the lid-closed hold sets. The session
+    /// itself stays active so the timer and the menu keep their state, and a
+    /// cool-down resumes the blocks without the user touching anything.
+    /// Internal so `NoSleepTab` and the coverage scenarios can drive it.
+    func applyThermalPolicy() {
+        let hot = thermalPressureBlocksLidHold
+        guard hot != thermallySuspended else { return }
+        guard isActive else {
+            thermallySuspended = false
+            return
+        }
+        thermallySuspended = hot
+        if hot {
+            Self.logger.warning("Thermal pressure: releasing sleep blocks until the Mac cools")
+            deactivateSleep()
+            stopActivity()
+            clearLidClosedFlag()
+        } else {
+            Self.logger.info("Thermal pressure eased: restoring sleep blocks")
+            activateSleep(mode)
+            applySimulateActivityPreference()
+            applyLidClosedFlag()
+        }
     }
 
     /// Apply the current `noSleepSimulateActivity` preference.

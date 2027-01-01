@@ -641,7 +641,7 @@ enum AppViewScenarios {
                 await settle()
                 try context.equal(defaults.bool(forKey: Constants.Defaults.noSleepLidClosed), true, "\(testCase.name) leaves the tickbox on")
                 try context.expect(notices.isEmpty, "\(testCase.name) raises no notice")
-                try context.expect(host.text.contains("While NoSleep is active"), "On state explains the effect")
+                try context.expect(host.text.contains("Sleeps anyway if the Mac runs hot"), "On state explains the heat release")
 
                 // Turning it off must clear the preference and post no notice.
                 try host.press("Keep running with the lid closed", context)

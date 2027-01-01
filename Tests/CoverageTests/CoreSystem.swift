@@ -571,6 +571,7 @@ enum CoreSystemScenarios {
         defaults.set(true, forKey: Constants.Defaults.featureNoSleep)
         var rulePresent = true
         var writes: [Bool] = []
+        var thermalNow = ProcessInfo.ThermalState.nominal
         let suppressor = LidSleepSuppressor(
             ruleCheck: { rulePresent },
             promptInstall: { .allowed },
@@ -588,7 +589,8 @@ enum CoreSystemScenarios {
             deactivateSleep: {},
             startActivity: {},
             stopActivity: {},
-            lidSleep: suppressor
+            lidSleep: suppressor,
+            thermalState: { thermalNow }
         )
 
         // Preference on, rule present: activation writes the flag and records
@@ -638,6 +640,51 @@ enum CoreSystemScenarios {
             try await Task.sleep(nanoseconds: 10_000_000)
         }
         try c.expect(writes.count > before, "observer re-applies the flag while active")
+        manager.deactivate()
+
+        // Thermal guard: serious heat releases every sleep block, cooling restores them.
+        defaults.set(true, forKey: Constants.Defaults.noSleepLidClosed)
+        manager.activate(duration: nil)
+        try c.equal(writes.last, true, "nominal temperature holds the lid closed")
+        thermalNow = .serious
+        manager.applyThermalPolicy()
+        try c.equal(writes.last, false, "serious heat releases the flag")
+        try c.expect(!defaults.bool(forKey: Constants.Defaults.noSleepLidClosedApplied), "released flag drops ownership")
+        manager.applyThermalPolicy()
+        try c.equal(writes.last, false, "a repeated hot report writes nothing new")
+        thermalNow = .fair
+        manager.applyThermalPolicy()
+        try c.equal(writes.last, true, "fair temperature restores the hold")
+        thermalNow = .critical
+        manager.applyThermalPolicy()
+        try c.equal(writes.last, false, "critical heat releases the flag")
+        thermalNow = .nominal
+        manager.applyThermalPolicy()
+        manager.deactivate()
+        // Inactive manager has nothing to lift.
+        thermalNow = .serious
+        manager.applyThermalPolicy()
+        thermalNow = .nominal
+
+        // The thermal observer reaches applyThermalPolicy through the main
+        // actor Task hop: post the system notification the way macOS does.
+        defaults.set(true, forKey: Constants.Defaults.noSleepLidClosed)
+        manager.activate(duration: nil)
+        let beforeThermal = writes.count
+        thermalNow = .serious
+        NotificationCenter.default.post(name: ProcessInfo.thermalStateDidChangeNotification, object: nil)
+        for _ in 0..<50 where writes.count == beforeThermal {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        try c.expect(writes.count > beforeThermal, "thermal notification releases the flag")
+        try c.equal(writes.last, false, "thermal observer cleared the hold")
+
+        // Toggling the tickbox while the Mac is already hot must not set the
+        // flag back: applyLidClosedFlag has its own heat guard for that path.
+        let beforeToggle = writes.count
+        manager.applyLidClosedFlag()
+        try c.equal(writes.count, beforeToggle, "hot Mac never re-sets the flag on a preference change")
+        thermalNow = .nominal
         manager.deactivate()
     }
 
