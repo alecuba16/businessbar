@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Fixed
-- The lid-closed keep awake no longer blocks the sleep macOS wants when the Mac runs hot. `pmset disablesleep` is a single flag that refuses every sleep trigger, including the thermal one, so the hold now drops the flag the moment thermal state reaches serious and puts it back when the Mac cools to fair or nominal. The Mac still stays awake with the lid shut at normal temperatures
+- The lid-closed keep awake no longer holds the Mac awake when it runs hot. `pmset disablesleep` is one flag that refuses every sleep trigger, the thermal one included, so nothing released it under heat. NoSleep now watches thermal pressure and, once it reaches serious, drops both sleep blocks, the `pmset` flag and its own idle sleep assertion, then restores them when the state drops below serious. The session stays active through the pause so the timer and the menu keep their state. At nominal and fair the Mac still stays awake with the lid shut
 
 ## [1.9.0] - 2027-01-01
 ### Fixed

@@ -213,7 +213,7 @@ final class NoSleepManagerTests: XCTestCase {
         manager.activate(duration: nil)
         XCTAssertEqual(lidStub.writes, [true])
         thermalNow = .serious
-        manager.applyLidClosedFlag()
+        manager.applyThermalPolicy()
         XCTAssertEqual(lidStub.writes, [true, false], "heat releases the flag it was holding")
         XCTAssertFalse(suite.bool(forKey: Constants.Defaults.noSleepLidClosedApplied))
     }
@@ -224,11 +224,69 @@ final class NoSleepManagerTests: XCTestCase {
         let manager = makeManager(defaults: suite)
         manager.activate(duration: nil)
         thermalNow = .serious
-        manager.applyLidClosedFlag()
+        manager.applyThermalPolicy()
         thermalNow = .nominal
-        manager.applyLidClosedFlag()
+        manager.applyThermalPolicy()
         XCTAssertEqual(lidStub.writes, [true, false, true], "cooling re-applies the hold")
         XCTAssertTrue(suite.bool(forKey: Constants.Defaults.noSleepLidClosedApplied))
+    }
+
+    func test_thermalPressureLiftsSleepAssertionAndRestoresIt() {
+        let suite = beginLidTest()
+        var activations = 0
+        var deactivations = 0
+        let manager = NoSleepManager(
+            defaults: suite, notifications: NotificationCenter(), workspace: NotificationCenter(),
+            trust: { false }, now: { self.clock },
+            schedule: { interval, _ in Timer(timeInterval: interval, repeats: false) { _ in } },
+            activateSleep: { _ in activations += 1 }, deactivateSleep: { deactivations += 1 },
+            startActivity: {}, stopActivity: {},
+            lidSleep: makeSuppressor(), thermalState: { [self] in thermalNow }
+        )
+        manager.activate(duration: nil)
+        XCTAssertEqual(activations, 1, "activation creates the idle sleep assertion")
+        thermalNow = .serious
+        manager.applyThermalPolicy()
+        XCTAssertEqual(deactivations, 1, "heat releases the idle sleep assertion")
+        thermalNow = .fair
+        manager.applyThermalPolicy()
+        XCTAssertEqual(activations, 2, "cooling creates the assertion again")
+    }
+
+    func test_thermalPolicyIgnoresRepeatedStateWithoutChange() {
+        let suite = beginLidTest()
+        var deactivations = 0
+        let manager = NoSleepManager(
+            defaults: suite, notifications: NotificationCenter(), workspace: NotificationCenter(),
+            trust: { false }, now: { self.clock },
+            schedule: { interval, _ in Timer(timeInterval: interval, repeats: false) { _ in } },
+            activateSleep: { _ in }, deactivateSleep: { deactivations += 1 },
+            startActivity: {}, stopActivity: {},
+            lidSleep: makeSuppressor(), thermalState: { [self] in thermalNow }
+        )
+        manager.activate(duration: nil)
+        thermalNow = .serious
+        manager.applyThermalPolicy()
+        manager.applyThermalPolicy()
+        XCTAssertEqual(deactivations, 1, "a second report of the same state does nothing")
+    }
+
+    func test_thermalPolicyDoesNothingWhileInactive() {
+        let suite = beginLidTest()
+        thermalNow = .serious
+        let manager = makeManager(defaults: suite)
+        manager.applyThermalPolicy()
+        XCTAssertEqual(lidStub.writes, [], "an inactive manager has no blocks to lift")
+    }
+
+    func test_tickboxChangeWhileHotDoesNotSetFlag() {
+        let suite = beginLidTest()
+        suite.set(true, forKey: Constants.Defaults.noSleepLidClosed)
+        thermalNow = .serious
+        let manager = makeManager(defaults: suite)
+        manager.activate(duration: nil)
+        manager.applyLidClosedFlag()
+        XCTAssertEqual(lidStub.writes, [], "a hot Mac never sets the flag on a preference change")
     }
 
     // MARK: - Initial State

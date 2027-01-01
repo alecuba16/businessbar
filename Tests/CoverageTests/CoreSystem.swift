@@ -642,24 +642,31 @@ enum CoreSystemScenarios {
         try c.expect(writes.count > before, "observer re-applies the flag while active")
         manager.deactivate()
 
-        // Thermal guard: serious heat releases the hold, cooling restores it.
+        // Thermal guard: serious heat releases every sleep block, cooling restores them.
         defaults.set(true, forKey: Constants.Defaults.noSleepLidClosed)
         manager.activate(duration: nil)
         try c.equal(writes.last, true, "nominal temperature holds the lid closed")
         thermalNow = .serious
-        manager.applyLidClosedFlag()
+        manager.applyThermalPolicy()
         try c.equal(writes.last, false, "serious heat releases the flag")
         try c.expect(!defaults.bool(forKey: Constants.Defaults.noSleepLidClosedApplied), "released flag drops ownership")
+        manager.applyThermalPolicy()
+        try c.equal(writes.last, false, "a repeated hot report writes nothing new")
         thermalNow = .fair
-        manager.applyLidClosedFlag()
+        manager.applyThermalPolicy()
         try c.equal(writes.last, true, "fair temperature restores the hold")
         thermalNow = .critical
-        manager.applyLidClosedFlag()
+        manager.applyThermalPolicy()
         try c.equal(writes.last, false, "critical heat releases the flag")
         thermalNow = .nominal
+        manager.applyThermalPolicy()
         manager.deactivate()
+        // Inactive manager has nothing to lift.
+        thermalNow = .serious
+        manager.applyThermalPolicy()
+        thermalNow = .nominal
 
-        // The thermal observer reaches applyLidClosedFlag through the main
+        // The thermal observer reaches applyThermalPolicy through the main
         // actor Task hop: post the system notification the way macOS does.
         defaults.set(true, forKey: Constants.Defaults.noSleepLidClosed)
         manager.activate(duration: nil)
@@ -671,6 +678,12 @@ enum CoreSystemScenarios {
         }
         try c.expect(writes.count > beforeThermal, "thermal notification releases the flag")
         try c.equal(writes.last, false, "thermal observer cleared the hold")
+
+        // Toggling the tickbox while the Mac is already hot must not set the
+        // flag back: applyLidClosedFlag has its own heat guard for that path.
+        let beforeToggle = writes.count
+        manager.applyLidClosedFlag()
+        try c.equal(writes.count, beforeToggle, "hot Mac never re-sets the flag on a preference change")
         thermalNow = .nominal
         manager.deactivate()
     }
