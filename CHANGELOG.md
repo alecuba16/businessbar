@@ -5,7 +5,7 @@ All notable changes to BusinessBar will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.9.0] - 2027-01-01
 ### Fixed
 - The Grayscale when no notifications toggle now does what it says. It was stored and read nowhere, so an app with no badge always rendered desaturated no matter how the toggle was set. Turning it off keeps the icon in color
 
