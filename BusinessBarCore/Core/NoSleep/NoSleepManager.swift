@@ -249,13 +249,18 @@ public final class NoSleepManager: ObservableObject {
             Self.logger.warning("lid-closed keep awake skipped: sudoers rule missing")
             return
         }
-        if lidSleep.setEnabled(true) {
-            defaults.set(true, forKey: Constants.Defaults.noSleepLidClosedApplied)
+        // Claim it before writing. A kill after the kernel write then always
+        // leaves a marker behind, and the marker is what reconcile trusts when
+        // the tickbox still wants the hold.
+        defaults.set(true, forKey: Constants.Defaults.noSleepLidClosedApplied)
+        if !lidSleep.setEnabled(true) {
+            defaults.set(false, forKey: Constants.Defaults.noSleepLidClosedApplied)
         }
     }
 
-    /// Clears the kernel flag when this app is the one that set it. A flag
-    /// set by hand outside BusinessBar is never touched.
+    /// Clears the kernel flag when this app is the one that set it, or when
+    /// launch found the flag set with the tickbox off. A flag someone set by
+    /// hand while the hold is on is left alone.
     public func clearLidClosedFlag() {
         guard defaults.bool(forKey: Constants.Defaults.noSleepLidClosedApplied) else { return }
         defaults.set(false, forKey: Constants.Defaults.noSleepLidClosedApplied)
@@ -263,11 +268,22 @@ public final class NoSleepManager: ObservableObject {
     }
 
     /// Clears a flag left set by a previous run that did not shut down
-    /// cleanly. Runs at launch, before any activation, so a crash cannot leave
-    /// the Mac unable to sleep.
+    /// cleanly. Runs at launch, before any activation, so the next launch
+    /// releases a flag the last run could not clear.
+    ///
+    /// Reconcile acts on two signals: the marker, meaning a past run wrote the
+    /// flag, or the kernel reporting the flag while the tickbox is off, a state
+    /// no hold the user asked for can reach.
     public func reconcileLidClosedFlag() {
-        guard defaults.bool(forKey: Constants.Defaults.noSleepLidClosedApplied), !isActive else { return }
+        guard !isActive else { return }
+        let recorded = defaults.bool(forKey: Constants.Defaults.noSleepLidClosedApplied)
+        let unclaimed = lidSleep.isFlagSet && !defaults.bool(forKey: Constants.Defaults.noSleepLidClosed)
+        guard recorded || unclaimed else { return }
         Self.logger.info("Clearing lid-closed flag left by a previous run")
+        // clearLidClosedFlag gates on the marker, so adopt an unclaimed flag first.
+        if !recorded {
+            defaults.set(true, forKey: Constants.Defaults.noSleepLidClosedApplied)
+        }
         clearLidClosedFlag()
     }
 

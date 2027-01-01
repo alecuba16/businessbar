@@ -570,13 +570,15 @@ enum CoreSystemScenarios {
         let defaults = try c.defaults("nosleep-lid-manager")
         defaults.set(true, forKey: Constants.Defaults.featureNoSleep)
         var rulePresent = true
+        var applySucceeds = true
         var writes: [Bool] = []
+        var flagSet = false
         var thermalNow = ProcessInfo.ThermalState.nominal
         let suppressor = LidSleepSuppressor(
             ruleCheck: { rulePresent },
             promptInstall: { .allowed },
-            applyFlag: { writes.append($0); return true },
-            readFlag: { false }
+            applyFlag: { writes.append($0); return applySucceeds },
+            readFlag: { flagSet }
         )
         let manager = NoSleepManager(
             defaults: defaults,
@@ -613,18 +615,44 @@ enum CoreSystemScenarios {
         try c.expect(!defaults.bool(forKey: Constants.Defaults.noSleepLidClosedApplied), "no ownership without a write")
         manager.deactivate()
 
+        // The kernel refuses the write: the ownership claim taken before it is
+        // rolled back, so nothing looks like a hold this app is holding.
+        rulePresent = true
+        applySucceeds = false
+        defaults.set(true, forKey: Constants.Defaults.noSleepLidClosed)
+        manager.activate(duration: nil)
+        try c.equal(writes, [true, false, true], "a refused write still reaches the kernel")
+        try c.expect(!defaults.bool(forKey: Constants.Defaults.noSleepLidClosedApplied), "refused write drops the ownership claim")
+        applySucceeds = true
+        manager.deactivate()
+
         // Preference off: activation clears instead of setting.
         rulePresent = true
         defaults.set(false, forKey: Constants.Defaults.noSleepLidClosed)
         manager.activate(duration: nil)
-        try c.equal(writes, [true, false], "preference off writes nothing on activation")
+        try c.equal(writes, [true, false, true], "preference off writes nothing on activation")
         manager.deactivate()
 
         // Reconcile at launch clears a flag left by an unclean run.
         defaults.set(true, forKey: Constants.Defaults.noSleepLidClosedApplied)
         manager.reconcileLidClosedFlag()
-        try c.equal(writes, [true, false, false], "reconcile clears a stale flag")
+        try c.equal(writes, [true, false, true, false], "reconcile clears a stale flag")
         try c.expect(!defaults.bool(forKey: Constants.Defaults.noSleepLidClosedApplied), "stale ownership cleared")
+
+        // A flag nobody owns, with the tickbox off: no hold wanted it, so
+        // launch releases it too.
+        flagSet = true
+        manager.reconcileLidClosedFlag()
+        try c.equal(writes, [true, false, true, false, false], "reconcile clears an unclaimed flag")
+        try c.expect(!defaults.bool(forKey: Constants.Defaults.noSleepLidClosedApplied), "unclaimed flag leaves no marker behind")
+
+        // Hand-set flag with the tickbox on: the user wants the hold, so
+        // reconcile leaves it where it is.
+        defaults.set(true, forKey: Constants.Defaults.noSleepLidClosed)
+        manager.reconcileLidClosedFlag()
+        try c.equal(writes.count, 5, "reconcile spares a hand-set flag the user wants")
+        defaults.set(false, forKey: Constants.Defaults.noSleepLidClosed)
+        flagSet = false
         // Active manager refuses to reconcile.
         defaults.set(true, forKey: Constants.Defaults.noSleepLidClosed)
         manager.activate(duration: nil)
